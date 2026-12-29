@@ -55,3 +55,5 @@ ol{margin:0;padding:14px 18px 14px 38px}li{padding:3px 0;overflow-wrap:anywhere}
 .switch button[aria-checked=true]{background:#0a7d75;border-color:#0a7d75}.switch button[aria-checked=true] i{background:#fff;transform:translateX(28px)}
 .with{display:flex;gap:10px;max-width:260px}.with input{min-width:0}.tiles.gap{margin-top:20px}@media(prefers-reduced-motion:reduce){.switch *{transition:none}}
 .end{text-align:right;flex:none}.line .b:disabled{opacity:.45}
+select.big{appearance:none;width:100%;min-height:68px;padding:14px 52px 14px 18px;font-size:20px;font-weight:600;text-overflow:ellipsis;cursor:pointer;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='12' fill='none' stroke='%230e3140' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 2l8 8 8-8'/%3E%3C/svg%3E") no-repeat right 18px center}
+@media(max-width:560px){select.big{font-size:17px;padding:14px 44px 14px 14px;background-position:right 14px center}}
