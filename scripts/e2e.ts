@@ -43,14 +43,18 @@ await jordan.call(`/questions/${big.id}/close`, {}); await jordan.call(`/questio
 await assert.rejects(jordan.call(`/questions/${big.id}/approve`, { ok: true }), { status: 403 }); await casey.call(`/questions/${big.id}/approve`, { ok: true }); assert.equal(await state(big.id), 'PAID'); await balanced(); ok('large payout needs the reviewer')
 
 const cash = [await sam.wallet(), await riley.wallet()], min = async (p: Person) => (await p.call('/me')).minutes / USD
-await admin.call('/admin/play', { chores: true, startMinutes: 60 }, 'PUT'); const ch = await make(); await admin.call('/admin/play', { chores: false, startMinutes: 60 }, 'PUT')
-await riley.order(ch.ms[0], 'buy', 'N', 50, 90); await sam.order(ch.ms[0], 'buy', 'Y', 50, 90); await assert.rejects(sam.order(ch.ms[0], 'buy', 'Y', 50, 90), { status: 400 })
+await admin.call('/admin/play', { chores: true }, 'PUT'); const ch = await make(); await admin.call('/admin/play', { chores: false }, 'PUT'); assert.equal(await min(sam), 0)
+const lists = await sam.call('/chores'), bath = lists.chores.find((c: any) => c.minutes === 30), skip = lists.rewards.find((c: any) => c.minutes === 20)
+await assert.rejects(sam.order(ch.ms[0], 'buy', 'Y', 50, 40), { status: 400 })
+for (const p of [sam, riley]) await p.call('/chores/done', { choreId: bath.id })
+await assert.rejects(riley.call('/admin/chores'), { status: 403 }); await assert.rejects(riley.call('/admin/play', { chores: true }, 'PUT'), { status: 403 })
+for (const w of (await admin.call('/admin/chores')).done) { await assert.rejects(riley.call(`/admin/chores/decide/${w.id}`, { ok: true }), { status: 403 }); await admin.call(`/admin/chores/decide/${w.id}`, { ok: true }) }
+await riley.order(ch.ms[0], 'buy', 'N', 50, 40); await sam.order(ch.ms[0], 'buy', 'Y', 50, 40)
 await jordan.call(`/questions/${ch.id}/close`, {}); await jordan.call(`/questions/${ch.id}/result`, { result: 0 }); await until('chores payout', async () => await state(ch.id) === 'PAID')
-const dishes = (await riley.call('/chores')).chores.find((c: any) => c.minutes === 15); assert.deepEqual([(await riley.call('/me')).choresOwed, await min(riley), (await sam.call('/me')).choresOwed, await min(sam)], [45, 15, 0, 105])
-await riley.call('/chores/done', { choreId: dishes.id }); await assert.rejects(riley.call('/admin/chores'), { status: 403 }); await assert.rejects(riley.call('/admin/play', { chores: true, startMinutes: 60 }, 'PUT'), { status: 403 })
-const wait = (await admin.call('/admin/chores')).waiting.find((w: any) => w.user_id === riley.id); await assert.rejects(riley.call(`/admin/chores/done/${wait.id}`, { ok: true }), { status: 403 })
-await admin.call(`/admin/chores/done/${wait.id}`, { ok: true }); assert.deepEqual([(await riley.call('/me')).choresOwed, await min(riley)], [30, 30])
-assert.deepEqual([await sam.wallet(), await riley.wallet()], cash); await balanced(); ok('chores instead of money: minutes move, cash does not, and an admin confirms chores')
+assert.deepEqual([await min(sam), await min(riley), (await riley.call(`/questions/${ch.id}`)).lost], [50, 10, 20 * USD])
+await assert.rejects(riley.call('/rewards/claim', { rewardId: skip.id }), { status: 409 }); await sam.call('/rewards/claim', { rewardId: skip.id }); assert.equal(await min(sam), 30)
+const claim = (await admin.call('/admin/chores')).claims.find((c: any) => c.user_id === sam.id); await admin.call(`/admin/rewards/decide/${claim.id}`, { ok: true })
+assert.deepEqual([await sam.wallet(), await riley.wallet(), await min(sam)], [...cash, 30]); await balanced(); ok('chores instead of money: earn minutes, bet them, spend them on a reward')
 
 const short = await make([], 'Weather', 4), w0 = await sam.wallet(); await sam.order(short.ms[0], 'buy', 'Y', 30, 10); assert.equal(await sam.wallet(), w0 - 3 * USD)
 await until('closing time', async () => await state(short.id) === 'CLOSED'); assert.equal(await sam.wallet(), w0); ok('closing time returns waiting orders')

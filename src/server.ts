@@ -81,8 +81,7 @@ app.get('/api/me', async r => {
   const s = await one(pool, `select coalesce(sum(v) filter (where not chores),0)::bigint*1000 v, coalesce(sum(v) filter (where chores),0)::bigint*1000 mv from (
     select q.chores, (p.yes+p.yes_held)*coalesce(x.chance,50)+(p.no+p.no_held)*(100-coalesce(x.chance,50)) v
     from positions p join (${MARKETS}) x on x.id=p.market_id join questions q on q.id=x.question_id where p.user_id=$1 and p.yes+p.yes_held+p.no+p.no_held>0) y`, [r.user.id])
-  const play = await C.playSettings(pool)
-  return { ...m, shares: s.v, minutes_shares: s.mv, choresOwed: await C.owed(pool, r.user.id), settings: { chores: play.chores, startMinutes: play.start_minutes, categories, confirmFrom: config.confirmFrom, approveFrom: config.approveFrom, maxDaily: config.maxDaily, maxAtStake: config.maxAtStake, rebatePercent: config.rebatePercent, maxBudget: MAX_BUDGET, secondAdminFrom: config.secondAdminFrom } }
+  return { ...m, shares: s.v, minutes_shares: s.mv, settings: { chores: await C.choresOn(pool), categories, confirmFrom: config.confirmFrom, approveFrom: config.approveFrom, maxDaily: config.maxDaily, maxAtStake: config.maxAtStake, rebatePercent: config.rebatePercent, maxBudget: MAX_BUDGET, secondAdminFrom: config.secondAdminFrom } }
 })
 app.get('/api/people', () => U.listUsers(pool))
 app.get('/api/questions', { schema: { querystring: { type: 'object', properties: { search: { type: 'string', maxLength: 80 }, filter: { enum: ['all', 'open', 'mine', 'done'] }, before: int() } } } }, async r => {
@@ -105,7 +104,7 @@ app.get('/api/questions/:id', { schema: params }, async r => {
     join users s on s.id=q.resolver_id join users v on v.id=q.reviewer_id where q.id=$2`, [r.user.id, id(r)])
   if (!q) throw new Oops('Market not found.', 404)
   const ms = await all(pool, `${MARKETS} where m.question_id=$1 order by m.idx`, [q.id]), ids = ms.map(m => m.id)
-  const [book, pos, orders, events, points, mine, starters, debt] = await Promise.all([
+  const [book, pos, orders, events, points, mine, starters] = await Promise.all([
     all(pool, `select market_id, bid, y, sum(qty-filled)::bigint qty from orders where market_id=any($1) and status='open' group by 1,2,3 order by y`, [ids]),
     all(pool, 'select * from positions where market_id=any($1) and user_id=$2', [ids, r.user.id]),
     all(pool, `select id, market_id, act, side, px, qty-filled as "left" from orders where market_id=any($1) and user_id=$2 and status='open' order by id`, [ids, r.user.id]),
@@ -116,9 +115,8 @@ app.get('/api/questions/:id', { schema: params }, async r => {
       from trades t where t.market_id=any($1)) x order by market_id, slot, id desc`, [ids, q.created_at]),
     one(pool, 'select paid_in, received from settlements where question_id=$1 and user_id=$2', [q.id, r.user.id]),
     all(pool, 'select s.market_id, s.user_id from starters s where s.market_id=any($1)', [ids]),
-    one(pool, 'select lost, minutes from chore_debts where question_id=$1 and user_id=$2', [q.id, r.user.id]),
   ])
-  return { ...q, events, mine: mine ?? null, debt: debt ?? null, markets: ms.map(m => ({ ...m, starter: starters.some(s => s.market_id === m.id),
+  return { ...q, events, mine: mine ?? null, lost: q.chores && q.state === 'PAID' ? await C.lostIn(pool, r.user.id, q.id) : 0, markets: ms.map(m => ({ ...m, starter: starters.some(s => s.market_id === m.id),
     book: book.filter(x => x.market_id === m.id), position: pos.find(p => p.market_id === m.id) ?? null,
     orders: orders.filter(o => o.market_id === m.id), points: points.filter(p => p.market_id === m.id) })) }
 })
@@ -162,12 +160,15 @@ app.put('/api/me/pause', { schema: body({ days: int(1, 365) }) }, async r => { a
 app.get('/api/chores', r => C.myChores(pool, r.user.id))
 app.post('/api/chores/done', { schema: body({ choreId: int() }) }, async r => { await C.markDone(r.user.id, b<any>(r).choreId); changed(0); return { ok: true } })
 app.get('/api/admin/chores', { preHandler: admin }, () => C.adminChores(pool))
-app.put('/api/admin/play', { preHandler: admin, schema: body({ chores: { type: 'boolean' }, startMinutes: int(10, 600) }) }, async r => {
-  const x = b<any>(r); await C.savePlaySettings(x.chores, x.startMinutes); changed(0); return { ok: true }
+app.put('/api/admin/play', { preHandler: admin, schema: body({ chores: { type: 'boolean' } }) }, async r => {
+  await C.turnChores(pool, b<any>(r).chores); changed(0); return { ok: true }
 })
-app.post('/api/admin/chores', { preHandler: admin, schema: body({ name: { ...str(60, 2), pattern: '\\S.*\\S' }, minutes: int(1, 240) }) }, async r => { await C.addChore(pool, b<any>(r).name.trim(), b<any>(r).minutes); changed(0); return { ok: true } })
-app.delete('/api/admin/chores/:id', { preHandler: admin, schema: params }, async r => { await C.removeChore(pool, id(r)); changed(0); return { ok: true } })
-app.post('/api/admin/chores/done/:id', { preHandler: admin, schema: { ...params, ...body({ ok: { type: 'boolean' } }) } }, async r => { await C.decideDone(r.user.id, id(r), b<any>(r).ok); changed(0); return { ok: true } })
+for (const [list, max] of [['chores', 240], ['rewards', 600]] as const) {
+  app.post(`/api/admin/${list}`, { preHandler: admin, schema: body({ name: { ...str(60, 2), pattern: '\\S.*\\S' }, minutes: int(1, max) }) }, async r => { await C.addTo(pool, list, b<any>(r).name.trim(), b<any>(r).minutes); changed(0); return { ok: true } })
+  app.delete(`/api/admin/${list}/:id`, { preHandler: admin, schema: params }, async r => { await C.removeFrom(pool, list, id(r)); changed(0); return { ok: true } })
+  app.post(`/api/admin/${list}/decide/:id`, { preHandler: admin, schema: { ...params, ...body({ ok: { type: 'boolean' } }) } }, async r => { await (list === 'chores' ? C.decideDone : C.decideClaim)(r.user.id, id(r), b<any>(r).ok); changed(0); return { ok: true } })
+}
+app.post('/api/rewards/claim', { schema: body({ rewardId: int() }) }, async r => { await C.claimReward(r.user.id, b<any>(r).rewardId); changed(0); return { ok: true } })
 
 // --- admin
 app.get('/api/admin', { preHandler: admin }, async () => ({

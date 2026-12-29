@@ -1,39 +1,39 @@
 import { useState } from 'react'
-import { amt, api, USD, useAction, useData, when } from './lib.ts'
+import { amt, api, useAction, useData, when } from './lib.ts'
 import { Err, Field, Switch } from './parts.tsx'
 
 export const mins = (n: number) => `${n.toLocaleString('en-US')} minute${n === 1 ? '' : 's'}`
-/** Part of a minute lost counts as a whole minute of chores, as on the server. */
-export const choresFor = (lost: number) => Math.ceil(lost / USD)
-const status: Record<string, string> = { waiting: 'Waiting for an admin', confirmed: 'Confirmed', declined: 'Not accepted' }
+const status: Record<string, string> = { waiting: 'Waiting for an admin', confirmed: 'Earned', declined: 'Not accepted', given: 'Given', returned: 'Turned down, minutes returned' }
+const History = ({ title, items }: { title: string; items: any[] }) => items.length ? <section><h2>{title}</h2><div className="card">{items.map(x => <div className="line" key={x.id}><span>{x.name}<small>{when(x.created_at)}</small></span><span className="end">{mins(x.minutes)}<small>{status[x.status]}</small></span></div>)}</div></section> : null
 
-export function Chores({ refreshMe }: { refreshMe: () => void }) {
-  const { data: d, error, reload } = useData('/chores'), a = useAction(), [pick, setPick] = useState('')
+export function Chores({ me, refreshMe }: { me: any; refreshMe: () => void }) {
+  const { data: d, error, reload } = useData('/chores'), a = useAction(), r = useAction(), [pick, setPick] = useState('')
   if (!d) return error ? <Err>{error}</Err> : <p>Loading…</p>
-  const waiting = d.done.filter((x: any) => x.status === 'waiting').reduce((n: number, x: any) => n + x.minutes, 0)
-  return <><h1>{d.owed ? `You owe ${mins(d.owed)} of chores` : 'You owe no chores'}</h1>
-    {d.owed > 0 && <form className="card panel form" onSubmit={e => { e.preventDefault(); void a.run(async () => { if (!pick) throw new Error('Choose a chore.'); await api('/chores/done', { choreId: +pick }); setPick(''); await reload(); refreshMe() }) }}><h2>Finished a chore?</h2>
-      {d.chores.length ? <><Field label="Chore"><select value={pick} onChange={e => setPick(e.target.value)}><option value="">Choose</option>{d.chores.map((c: any) => <option key={c.id} value={c.id}>{c.name} ({mins(c.minutes)})</option>)}</select></Field><Err>{a.error}</Err><div><button className="b" disabled={a.busy}>I did this</button></div></> : <p>The chore list is empty. Ask an admin to add some.</p>}
-      <p className="mute">{waiting ? `${mins(waiting)} waiting for an admin to confirm.` : 'After an admin confirms a chore, you get those minutes back to bet with.'}</p></form>}
-    {d.done.length > 0 && <section><h2>Chores you did</h2><div className="card">{d.done.map((x: any) => <div className="line" key={x.id}><span>{x.name}<small>{when(x.created_at)}</small></span><span>{mins(x.status === 'confirmed' ? x.counted : x.minutes)}<small>{status[x.status]}</small></span></div>)}</div></section>}
-    <section><h2>Where they came from</h2>{d.debts.length ? <div className="card scroll"><table><thead><tr><th>Market</th><th>You lost</th><th>Chores</th></tr></thead><tbody>{d.debts.map((x: any) => <tr key={x.question_id}><td><a href={`#/q/${x.question_id}`}>{x.title}</a><br /><small className="mute">{when(x.created_at)}</small></td><td className="nw">{amt(x.lost, true)}</td><td>{mins(x.minutes)}</td></tr>)}</tbody></table></div> : <p>Lose a market that is played for chores and it will show up here.</p>}</section></>
+  const waiting = d.done.filter((x: any) => x.status === 'waiting').reduce((n: number, x: any) => n + x.minutes, 0), have = me.minutes / 100_000
+  return <><h1>You have {amt(me.minutes, true)} to use</h1><p className="mute">Earn minutes by doing chores. Then bet them, or spend them on a reward.</p>
+    <div className="cols even"><form className="card panel" onSubmit={e => { e.preventDefault(); void a.run(async () => { if (!pick) throw new Error('Choose a chore.'); await api('/chores/done', { choreId: +pick }); setPick(''); await reload() }) }}><h2>Earn minutes</h2>
+      {d.chores.length ? <><Field label="Which chore did you do?"><select value={pick} onChange={e => setPick(e.target.value)}><option value="">Choose</option>{d.chores.map((c: any) => <option key={c.id} value={c.id}>{c.name} ({mins(c.minutes)})</option>)}</select></Field><Err>{a.error}</Err><button className="b" disabled={a.busy}>I did this</button></> : <p>The chore list is empty. Ask an admin to add some.</p>}
+      <p className="mute">{waiting ? `${mins(waiting)} waiting for an admin to confirm.` : 'You get the minutes when an admin confirms the chore.'}</p></form>
+      <div className="card panel"><h2>Rewards</h2>{d.rewards.length ? <div>{d.rewards.map((x: any) => <div className="line flat" key={x.id}><span>{x.name}<small>{mins(x.minutes)}</small></span><button className="b alt" disabled={r.busy || have < x.minutes} aria-label={`Get ${x.name} for ${mins(x.minutes)}`} onClick={() => { if (confirm(`Spend ${mins(x.minutes)} on “${x.name}”?`)) void r.run(async () => { await api('/rewards/claim', { rewardId: x.id }); await reload(); refreshMe() }) }}>Get</button></div>)}</div> : <p>There are no rewards yet. Ask an admin to add some.</p>}<Err>{r.error}</Err></div></div>
+    <History title="Your rewards" items={d.claims} /><History title="Chores you did" items={d.done} /></>
 }
 
 export function PlaySwitch({ me, done }: { me: any; done: () => void }) {
-  const a = useAction(), s = me.settings, [start, setStart] = useState(String(s.startMinutes)), [msg, setMsg] = useState('')
-  const save = (chores: boolean, startMinutes: number, text: string) => a.run(async () => { setMsg(''); await api('/admin/play', { chores, startMinutes }, 'PUT'); setMsg(text); done() })
-  return <div className="card panel"><Switch label="Chores instead of money" on={s.chores} disabled={a.busy} hint={s.chores ? 'On. People bet minutes, and losers do chores.' : 'Off. People bet cash.'} onChange={on => void save(on, s.startMinutes, on ? 'Chores are on and money is off.' : 'Money is on and chores are off.')} />
-    <form noValidate onSubmit={e => { e.preventDefault(); const n = Number(start); if (!Number.isInteger(n) || n < 10 || n > 600) return a.setError('Enter a whole number of minutes from 10 to 600.'); void save(s.chores, n, 'Saved.') }}><Field label="Minutes each person starts with" hint="For people who have not had theirs yet"><span className="with"><input inputMode="numeric" value={start} onChange={e => setStart(e.target.value)} /><button className="b alt" disabled={a.busy}>Save</button></span></Field></form>
-    <Err>{a.error}</Err>{msg && <p role="status">{msg}</p>}<p className="mute">The switch applies to new markets. Markets already open finish the way they started.</p></div>
+  const a = useAction(), on = me.settings.chores
+  return <div className="card panel"><Switch label="Chores instead of money" on={on} disabled={a.busy} hint={on ? 'On. People bet minutes they earned doing chores.' : 'Off. People bet cash.'} onChange={chores => void a.run(async () => { await api('/admin/play', { chores }, 'PUT'); done() })} />
+    <Err>{a.error}</Err><p className="mute">The switch applies to new markets. Markets already open finish the way they started.</p></div>
+}
+
+function Editor({ list, title, field, items, max, start, reload }: { list: string; title: string; field: string; items: any[]; max: number; start: string; reload: () => Promise<void> }) {
+  const a = useAction(), [name, setName] = useState(''), [minutes, setMinutes] = useState(start)
+  return <div className="card panel"><h2>{title}</h2><div>{items.map(c => <div className="line flat" key={c.id}><span>{c.name}<small>{mins(c.minutes)}</small></span><button className="link" disabled={a.busy} aria-label={`Remove ${c.name}`} onClick={() => a.run(async () => { await api(`/admin/${list}/${c.id}`, undefined, 'DELETE'); await reload() })}>Remove</button></div>)}</div>
+    <form noValidate onSubmit={e => { e.preventDefault(); void a.run(async () => { const m = Number(minutes); if (name.trim().length < 2) throw new Error('Enter a name.'); if (!Number.isInteger(m) || m < 1 || m > max) throw new Error(`Minutes must be a whole number from 1 to ${max}.`); await api(`/admin/${list}`, { name: name.trim(), minutes: m }); setName(''); await reload() }) }}><div className="two"><Field label={field}><input maxLength={60} value={name} onChange={e => setName(e.target.value)} /></Field><Field label="Minutes"><input inputMode="numeric" value={minutes} onChange={e => setMinutes(e.target.value)} /></Field></div><Err>{a.error}</Err><button className="b alt" disabled={a.busy}>Add</button></form></div>
 }
 
 export function AdminChores({ show, refreshMe }: { show: boolean; refreshMe: () => void }) {
-  const { data: d, error, reload } = useData('/admin/chores'), a = useAction(), n = useAction(), [name, setName] = useState(''), [minutes, setMinutes] = useState('15')
+  const { data: d, error, reload } = useData('/admin/chores'), a = useAction()
   if (!d) return error ? <Err>{error}</Err> : null
-  const done = async () => { await reload(); refreshMe() }, decide = (id: number, ok: boolean) => a.run(async () => { await api(`/admin/chores/done/${id}`, { ok }); await done() })
-  return <><Err>{a.error}</Err>
-    {d.waiting.length > 0 && <section><h2>Chores to confirm</h2><div className="card">{d.waiting.map((x: any) => <div className="line" key={x.id}><span>{x.person}: {x.name}<small>{mins(x.minutes)}, {when(x.created_at)}</small></span><span className="btns"><button className="b" disabled={a.busy} onClick={() => decide(x.id, true)}>Confirm</button><button className="b alt" disabled={a.busy} onClick={() => decide(x.id, false)}>Not done</button></span></div>)}</div></section>}
-    {show && <section><h2>Chore list</h2><div className="card panel form"><div>{d.chores.map((c: any) => <div className="line flat" key={c.id}><span>{c.name}<small>{mins(c.minutes)}</small></span><button className="link" disabled={a.busy} aria-label={`Remove ${c.name}`} onClick={() => a.run(async () => { await api(`/admin/chores/${c.id}`, undefined, 'DELETE'); await reload() })}>Remove</button></div>)}</div>
-        <form noValidate onSubmit={e => { e.preventDefault(); void n.run(async () => { const m = Number(minutes); if (name.trim().length < 2) throw new Error('Enter the chore.'); if (!Number.isInteger(m) || m < 1 || m > 240) throw new Error('Minutes must be a whole number from 1 to 240.'); await api('/admin/chores', { name: name.trim(), minutes: m }); setName(''); await reload() }) }}><div className="two"><Field label="New chore"><input maxLength={60} value={name} onChange={e => setName(e.target.value)} /></Field><Field label="Minutes"><input inputMode="numeric" value={minutes} onChange={e => setMinutes(e.target.value)} /></Field></div><Err>{n.error}</Err><button className="b alt" disabled={n.busy}>Add chore</button></form></div></section>}
-    {d.owing.length > 0 && <section><h2>Who owes chores</h2><div className="card">{d.owing.map((x: any) => <div className="line" key={x.id}><span>{x.name}</span><span>{mins(x.owed)}</span></div>)}</div></section>}</>
+  const queue = (title: string, list: string, items: any[], yes: string, no: string) => items.length > 0 && <section><h2>{title}</h2><div className="card">{items.map(x => <div className="line" key={x.id}><span>{x.person}: {x.name}<small>{mins(x.minutes)}, {when(x.created_at)}</small></span><span className="btns">{([[yes, true], [no, false]] as const).map(([t, ok]) => <button key={t} className={ok ? 'b' : 'b alt'} disabled={a.busy} onClick={() => a.run(async () => { await api(`/admin/${list}/decide/${x.id}`, { ok }); await reload(); refreshMe() })}>{t}</button>)}</span></div>)}</div></section>
+  return <><Err>{a.error}</Err>{queue('Chores to confirm', 'chores', d.done, 'Confirm', 'Not done')}{queue('Rewards to give', 'rewards', d.claims, 'Given', 'Turn down')}
+    {show && <div className="cols even"><Editor list="chores" title="Chore list" field="New chore" items={d.chores} max={240} start="15" reload={reload} /><Editor list="rewards" title="Reward list" field="New reward" items={d.rewards} max={600} start="30" reload={reload} /></div>}</>
 }

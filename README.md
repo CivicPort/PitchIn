@@ -16,11 +16,14 @@ people trading with each other means four accounts. The starter trader can stand
 
 ## Playing for chores
 
-In **House**, turn on **Chores instead of money**. New markets are then bet in minutes: a winning share
-pays 1 minute, there are no fees, and minutes someone loses become chores. Everyone starts with 60
-minutes. When an admin confirms a finished chore, that person gets the minutes back to bet with. Void
-markets cost nobody chores. Markets already open finish the way they started, and cash balances are kept
-for when the switch is turned off.
+In **House**, turn on **Chores instead of money**. New markets are then bet in minutes, with no fees.
+
+- Everyone starts at 0 and earns minutes by doing chores. An admin confirms each one.
+- A winning share pays 1 minute. Losing costs minutes already earned, so nobody ends up owing chores.
+- Minutes can be spent on rewards, such as skipping a chore. The admin sets both lists in **House**.
+- A starter trader's minutes come from the house, not from chores.
+
+Markets already open finish the way they started. Cash and minutes are kept when the switch changes.
 
 ## Everyday commands
 

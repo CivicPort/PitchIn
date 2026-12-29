@@ -54,3 +54,4 @@ ol{margin:0;padding:14px 18px 14px 38px}li{padding:3px 0;overflow-wrap:anywhere}
 .switch button{flex:none;width:64px;height:36px;border:2px solid var(--mute);border-radius:18px;background:#fff;padding:2px;display:flex;transition:background .15s}.switch i{width:28px;height:28px;border-radius:50%;background:var(--mute);transition:transform .15s}
 .switch button[aria-checked=true]{background:#0a7d75;border-color:#0a7d75}.switch button[aria-checked=true] i{background:#fff;transform:translateX(28px)}
 .with{display:flex;gap:10px;max-width:260px}.with input{min-width:0}.tiles.gap{margin-top:20px}@media(prefers-reduced-motion:reduce){.switch *{transition:none}}
+.end{text-align:right;flex:none}.line .b:disabled{opacity:.45}

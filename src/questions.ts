@@ -1,4 +1,4 @@
-import { playSettings, recordDebts, returnLosses } from './chores.ts'
+import { choresOn } from './chores.ts'
 import { categories, config, USD } from './config.ts'
 import { all, one, Oops, tx, type Db } from './db.ts'
 import { escrowOf, lockCash, Moves, post } from './ledger.ts'
@@ -19,7 +19,7 @@ export const createQuestion = (creator: number, n: NewQuestion) => tx(async c =>
   if (n.resolverId === n.reviewerId) throw new Oops('Choose two different people as resolver and reviewer.')
   const staff = await one(c, 'select count(*) n from users where id=any($1) and not is_bot', [[n.resolverId, n.reviewerId]])
   if (staff.n !== 2) throw new Oops('Choose a resolver and a reviewer from the list.')
-  const play = await playSettings(c), chores = play.chores
+  const chores = await choresOn(c)
   const q = await one(c, `insert into questions (title,category,fee_rate,closes_at,creator_id,resolver_id,reviewer_id,chores)
     values ($1,$2,$3,$4,$5,$6,$7,$8) returning id`, [n.title.trim(), n.category, chores ? 0 : rate, n.closesAt, creator, n.resolverId, n.reviewerId, chores])
   for (const [i, name] of (outs.length ? outs : ['Yes']).entries()) {
@@ -67,7 +67,6 @@ async function settle(c: Db, q: any, ms: any[], result: number | null) {
   const s = [...sums].filter(([, v]) => v.in || v.out)
   await c.query('insert into settlements (question_id,user_id,paid_in,received) select $1, x.* from unnest($2::bigint[],$3::bigint[],$4::bigint[]) x',
     [q.id, s.map(x => x[0]), s.map(x => x[1].in), s.map(x => x[1].out)])
-  if (q.chores) await (result === null ? returnLosses : recordDebts)(c, q.id, ms.map(m => m.id))
   await c.query('update questions set state=$2, result=$3, paid_total=$4 where id=$1', [q.id, result === null ? 'VOID' : 'PAID', result, paid])
   await log(c, q.id, null, `${amount(paid, q.chores)} was paid out of escrow`)
 }

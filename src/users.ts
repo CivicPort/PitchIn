@@ -1,6 +1,6 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
-import { config, USD } from './config.ts'
+import { config } from './config.ts'
 import { all, one, Oops, pool, tx, type Db } from './db.ts'
 import { accountId, lockCash, Moves, post } from './ledger.ts'
 
@@ -35,14 +35,13 @@ export async function register(code: string, name: string, password: string) {
     if (config.setupCode && timingSafeEqual(sha(code), sha(config.setupCode))) {
       await c.query('select pg_advisory_xact_lock(7216)')
       if (await one(c, `select 1 from users where role='admin' limit 1`)) throw new Oops('The first admin already exists. Ask them for an invite.', 409)
-      const first = await addUser(c, name, pass, 'admin'); await giveStart(c); return first
+      return addUser(c, name, pass, 'admin')
     }
     const i = await one(c, 'select * from invites where code_hash=$1 and used_by is null and expires_at>now() for update', [sha(code)])
     if (!i) throw new Oops('This invite code is not valid or was already used.')
     const id = await addUser(c, name, pass)
     await c.query('update invites set used_by=$2 where code_hash=$1', [i.code_hash, id])
     if (i.credit) await grant(c, id, i.credit)
-    await giveStart(c)
     return id
   })
 }
@@ -68,19 +67,15 @@ export async function invite(c: Db, admin: number, credit: number) {
   return code
 }
 
-/** Create cash or minutes. Every unit is matched by a negative entry on the issuance account. */
-export async function grant(c: Db, user: number, amount: number, chores = false) {
+/** Add or take away cash or minutes outside a market. Every unit is matched by the opposite entry on the issuance account. */
+export async function issue(c: Db, kind: 'credit' | 'earned' | 'reward' | 'refund', user: number, amount: number, chores: boolean) {
   const w = (await lockCash(c, [user], chores)).get(user)
   if (!w) throw new Oops('Person not found.', 404)
+  if (w.walletBalance + amount < 0) throw new Oops('You do not have enough minutes for this yet.', 409)
   const m = new Moves(); m.add(w.wallet, amount); m.add(await accountId(c, 'issuance'), -amount)
-  await post(c, 'credit', null, m)
+  await post(c, kind, null, m)
 }
-/** While chores are on, anyone who has not had their first minutes gets them. */
-export async function giveStart(c: Db) {
-  const s = await one(c, 'select chores, start_minutes from play_settings for share')
-  if (!s.chores) return
-  for (const u of await all(c, 'update users set chores_started=true where not is_bot and not chores_started returning id')) await grant(c, u.id, s.start_minutes * USD, true)
-}
+export const grant = (c: Db, user: number, amount: number, chores = false) => issue(c, 'credit', user, amount, chores)
 export const requestCredit = (admin: number, user: number, amount: number) => tx(async c => {
   if (!await one(c, 'select 1 from users where id=$1', [user])) throw new Oops('Person not found.', 404)
   const big = amount >= config.secondAdminFrom

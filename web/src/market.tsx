@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { choresFor, mins } from './chores.tsx'
 import { amt, api, CENT, num, price, states, tint, usd, USD, usdFee, useAction, useData, uuid, when, word, type Side } from './lib.ts'
 import { Chart, Confetti, Err, Field, headline, isDone, Jar, resultName, Seg } from './parts.tsx'
 
@@ -21,7 +20,7 @@ export function MarketPage({ id, me, refreshMe }: { id: number; me: any; refresh
     {party && <Confetti />}
     <a className="back" href="#/">All markets</a><h1>{q.title}</h1>
     <p className="mute">{q.category}. {q.chores ? '' : q.fee_rate ? `Fee rate 0.0${q.fee_rate}, paid by the taker.` : 'No trading fee.'} Resolver: {q.resolver}. Reviewer: {q.reviewer}.</p>
-    {q.chores && <p><span className="stake">Played for chores. Each winning share pays 1 minute, and minutes you lose become chores.</span></p>}
+    {q.chores && <p><span className="stake">Played for chores. You bet minutes you earned, and each winning share pays 1 minute.</span></p>}
     <Err>{error}</Err>
     <div className="cols"><div>
       <div className="card"><div className={`pot ${done ? 'empty' : ''}`}><Jar q={q} /><div><span>{done ? 'Result' : 'Current chance'}</span><b className={head.length > 9 ? 'long' : ''}>{head}</b>
@@ -96,11 +95,12 @@ function Trade({ q, m, me, refresh }: any) {
     <div className={now ? '' : 'two'}><Field label="Shares"><input inputMode="numeric" value={qty} onChange={e => setQty(e.target.value)} /></Field>{!now && <Field label={q.chores ? 'Price (%)' : 'Price (¢)'}><input inputMode="numeric" value={px} onChange={e => setPx(e.target.value)} /></Field>}</div>
     {v && <dl>{v.filled > 0 && <><dt>{buy ? 'Cost' : 'You receive'}</dt><dd>{amt(v.cost, q.chores)}</dd><dt>Average price</dt><dd>{price((v.cost / v.filled / CENT).toFixed(1), q.chores)}</dd>{!q.chores && <><dt>Fee</dt><dd>{q.fee_rate ? usdFee(v.fee) : 'none'}</dd></>}
       {buy && <><dt>Pays if {w} wins</dt><dd>{amt(v.filled * USD, q.chores)}</dd>{!q.chores && <><dt>Most you can lose</dt><dd>{usd(v.cost + v.fee)}</dd></>}</>}</>}
-      {buy && q.chores && spend > 0 && <><dt>Chores if you lose</dt><dd>{mins(choresFor(spend))}</dd></>}
+      {buy && q.chores && spend > 0 && <><dt>Chore time you could lose</dt><dd>{amt(spend, true)}</dd></>}
       {rest > 0 && <><dt>Waiting in the book</dt><dd>{num(rest)} at {price(p, q.chores)}{!q.chores && ', no fee'}</dd></>}{now && v.filled > 0 && v.left > 0 && <><dt>Not available</dt><dd>{num(v.left)} shares</dd></>}</dl>}
     <Err>{a.error}</Err>
     <button className="b" disabled={a.busy || (!!n && !!limit && !v)}>{buy ? 'Buy' : 'Sell'} {v?.filled && !rest ? `${num(v.filled)} ${w} for ${amt(v.cost, q.chores)}` : n && p && !now ? `${num(n)} ${w} at ${price(p, q.chores)}` : w}</button>
     {msg && <p role="status">{msg}</p>}
+    {q.chores && me.minutes < USD && <p>You have {amt(me.minutes, true)} to bet. <a href="#/chores">Do a chore to earn more</a></p>}
     {pos && pos.yes + pos.no + pos.yes_held + pos.no_held > 0 && <p className="mute">You hold {[pos.yes + pos.yes_held && `${num(pos.yes + pos.yes_held)} Yes`, pos.no + pos.no_held && `${num(pos.no + pos.no_held)} No`].filter(Boolean).join(' and ')}{pos.yes_held + pos.no_held > 0 && `, with ${num(pos.yes_held + pos.no_held)} set aside for sale`}.</p>}
   </form>
 }
@@ -119,14 +119,14 @@ function Panel({ q, m, me, refresh }: any) {
     holds && <Field key="f" label="Think this is wrong? Say why"><textarea rows={2} maxLength={300} value={reason} onChange={e => setReason(e.target.value)} /></Field>, holds && <div key="b" className="btns">{B('Challenge this result', () => void post('challenge', { reason }), 'bad')}</div>)
   if (q.state === 'APPROVAL') return reviewer ? wrap('Approve this payout?', <p key="p">{q.resolver} posted <b>{resultName(q)}</b>. Nobody challenged it.</p>, <div key="b" className="btns">{B(`Approve and pay ${usd(escrow)}`, () => void post('approve', { ok: true }))}{B('Hold for review', () => void post('approve', { ok: false }), 'bad')}</div>) : wrap(`Waiting for ${q.reviewer}`, <p key="p">A large payout needs a second person to approve it.</p>)
   if (q.state === 'REVIEW') return reviewer ? wrap('Decide the result', <p key="p">Your decision is final. Void splits every pair of shares evenly.</p>, <div key="b" className="btns">{outcomes(q).map((o, i) => B(o, () => { if (confirm(`Decide “${o}”? This pays out and cannot be undone.`)) void post('rule', { result: i }) }, 'alt'))}{B('Void this market', () => { if (confirm('Void this market? Every pair of shares is split evenly. This cannot be undone.')) void post('rule', { result: null }) }, 'bad')}</div>) : wrap(`${q.reviewer} is reviewing this`, <p key="p">Escrow is held until there is a decision.</p>)
-  const s = q.mine, debt = q.debt && <div key="d" className="lose">You lost {amt(q.debt.lost, true)} here, so you owe<b>{mins(q.debt.minutes)}</b><a href="#/chores">See your chores</a></div>
-  return wrap(q.state === 'VOID' ? 'This market was void' : `${resultName(q)} won`, s ? <div key="s">{s.received > s.paid_in ? <p className="win">You won!<b>{amt(s.received, q.chores)}</b>{q.chores ? 'to bet with' : 'is in your wallet'}</p> : <p>You received <b>{amt(s.received, q.chores)}</b>.</p>}<p className="mute">You paid {amt(s.paid_in, q.chores)} for the shares you held{!q.chores && ', before fees'}.</p></div> : <p key="n">You held no shares at the end.</p>, debt)
+  const s = q.mine, lost = q.lost > 0 && <div key="d" className="lose">You lost<b>{amt(q.lost, true)}</b>of chores you already did. <a href="#/chores">Earn more</a></div>
+  return wrap(q.state === 'VOID' ? 'This market was void' : `${resultName(q)} won`, s ? <div key="s">{s.received > s.paid_in ? <p className="win">You won!<b>{amt(s.received, q.chores)}</b>{q.chores ? 'to bet with' : 'is in your wallet'}</p> : <p>You received <b>{amt(s.received, q.chores)}</b>.</p>}<p className="mute">You paid {amt(s.paid_in, q.chores)} for the shares you held{!q.chores && ', before fees'}.</p></div> : <p key="n">You held no shares at the end.</p>, lost)
 }
 
 function Starter({ m, chores, multi, max, refresh }: any) {
   const a = useAction(), [price, setPrice] = useState(String(m.chance ?? 50)), [budget, setBudget] = useState('200')
   return <details className="card panel"><summary>Add a starter trader{multi && ` for ${m.name}`}</summary><form onSubmit={e => { e.preventDefault(); void a.run(async () => { await api(`/admin/markets/${m.id}/starter`, { price: Number(price), budget: Math.round(Number(budget) * USD) }); await refresh() }) }}>
-    <p>It offers to buy and sell automatically so people always have someone to trade with. It can lose its whole budget.</p>
+    <p>It offers to buy and sell automatically so people always have someone to trade with. It can lose its whole budget.{chores && ' Its minutes come from the house, so nobody did chores for them.'}</p>
     <div className="two"><Field label="Starting chance (%)"><input type="number" min="5" max="95" value={price} onChange={e => setPrice(e.target.value)} /></Field><Field label={chores ? 'Budget (minutes)' : 'Budget ($)'}><input type="number" min="20" max={max / USD} value={budget} onChange={e => setBudget(e.target.value)} /></Field></div>
     <Err>{a.error}</Err><button className="b" disabled={a.busy}>Add starter trader</button></form></details>
 }

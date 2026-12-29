@@ -20,7 +20,7 @@ Where this plan and the code differ, the table below is right.
 | Jobs table | Left out. The worker reads what is due from the markets themselves. |
 | Creator can delete an untraded market | Not built |
 | Port 8080 | Port 8090 |
-| Cash only | An admin switch replaces cash with minutes of chores for new markets |
+| Cash only | An admin switch replaces cash with minutes earned by doing chores, for new markets |
 
 Load test on December 29, 2026, on one Mac with everything in the local cluster: 200 people connected,
 200 orders a second for 25 seconds, 50 a second in one market. All 5,000 orders were accepted. 95% were
