@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: worker, labels: { app: worker } }
+spec:
+  replicas: {{ .Values.worker.replicas }}
+  selector: { matchLabels: { app: worker } }
+  template:
+    metadata: { labels: { app: worker, database: "yes" } }
+    spec:
+      {{- include "betlocal.pod" . | nindent 6 }}
+      initContainers:
+        - name: migrate
+          command: [node, src/migrate.ts]
+          {{- include "betlocal.container" . | nindent 10 }}
+      containers:
+        - name: worker
+          command: [node, src/worker.ts]
+          {{- include "betlocal.container" . | nindent 10 }}
+          volumeMounts: [{ name: tmp, mountPath: /tmp }]
+          livenessProbe: # the worker writes this file every second while it can reach the database
+            exec: { command: [sh, -c, "test $(( $(date +%s) - $(stat -c %Y /tmp/betlocal-worker) )) -lt 60"] }
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources: { requests: { cpu: 50m, memory: 96Mi }, limits: { memory: 384Mi } }
+      volumes: [{ name: tmp, emptyDir: {} }]

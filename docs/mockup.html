@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BetLocal mockup</title>
+<style>
+:root{--bg:#d9f1ee;--card:#fff;--ink:#0e3140;--mute:#47646e;--line:#cfe3e2;--go:#cf3a24;--godark:#962312;--held:#ffd04a;--heldink:#3d2c00;--bad:#8f2340}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 ui-rounded,"SF Pro Rounded",Nunito,"Avenir Next","Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+.note{background:var(--ink);color:#fff;padding:8px 20px;font-size:14px;display:flex;gap:8px 16px;align-items:center;flex-wrap:wrap}
+.note label{display:flex;align-items:center;font-weight:400;white-space:nowrap}
+.note select,.note button{width:auto;background:#fff;color:var(--ink);border:0;border-radius:4px;padding:4px 8px}
+header{background:var(--card);border-bottom:1px solid var(--line)}
+.bar,main{max-width:960px;margin:auto;padding:0 20px}
+.bar{display:flex;align-items:center;gap:8px 24px;flex-wrap:wrap;padding-top:12px;padding-bottom:12px}
+.logo{font-weight:700;font-size:20px}nav{display:flex;gap:4px}
+nav button{border:0;background:none;padding:8px 12px;border-radius:6px}nav [aria-current]{background:var(--bg);font-weight:600}
+.bal{margin-left:auto;display:flex;gap:20px;font-size:14px;color:var(--mute)}.bal b{display:block;color:var(--ink);font-size:18px;line-height:1.2}
+main{padding-top:28px;padding-bottom:64px}
+h1{font-size:28px;line-height:1.2;margin:0 0 8px;text-wrap:balance}h2{font-size:17px;margin:28px 0 10px}
+.top{display:flex;justify-content:space-between;align-items:start;gap:16px;margin-bottom:12px}
+.find{display:grid;grid-template-columns:1fr 200px;gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px}
+.row{display:grid;grid-template-columns:1fr auto;gap:4px 20px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:16px 18px}
+.row:last-child{border:0}.row:hover{background:#f7f9f8}.row strong{font-weight:600}
+.row small,.mute{color:var(--mute);font-size:14px}.row small:last-child{text-align:right}.amt{text-align:right;font-weight:600}
+.pot{background:var(--held);color:var(--heldink);padding:20px;display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;border-radius:9px 9px 0 0}
+.pot b{display:block;font-size:40px;line-height:1.1}.pot.empty{background:#dfe6e2;color:var(--ink)}
+.cols{display:grid;grid-template-columns:1.35fr 1fr;gap:20px;align-items:start;margin-top:20px}
+.out{padding:16px 20px;border-top:1px solid var(--line)}.out>div:first-child{display:flex;justify-content:space-between;gap:12px;font-weight:600}
+.track{height:10px;background:var(--bg);border-radius:5px;margin:8px 0;overflow:hidden}.track i{display:block;height:100%;background:var(--go)}
+.panel{padding:20px;display:grid;gap:14px}.panel p,.panel h2{margin:0}
+.btns{display:flex;gap:10px;flex-wrap:wrap}
+.b{border:1px solid var(--go);background:var(--go);color:#fff;border-radius:7px;padding:10px 16px;font-weight:600}
+.b.alt{background:none;color:var(--go)}.b.bad{background:none;border-color:var(--bad);color:var(--bad)}
+.back{border:0;background:none;color:var(--go);padding:0;margin-bottom:12px;text-decoration:underline}
+label{font-weight:600;display:grid;gap:6px}
+input,select,textarea{width:100%;border:1px solid #87968e;border-radius:6px;padding:10px;background:#fff;font-weight:400}
+.form{max-width:620px;padding:22px;gap:18px;margin-top:20px}.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.err{color:var(--bad)}.err:empty{display:none}
+.scroll{overflow-x:auto;margin-top:12px}table{width:100%;border-collapse:collapse}
+td,th{padding:12px 18px;border-bottom:1px solid var(--line);text-align:left}th{font-size:14px;color:var(--mute)}tr:last-child td{border:0}
+td:last-child,th:last-child{text-align:right;white-space:nowrap}
+ol{margin:0;padding:14px 18px 14px 38px}li{padding:3px 0}
+@media(max-width:700px){.cols{grid-template-columns:1fr}}
+@media(max-width:560px){.bal{margin:0;width:100%}.two,.find{grid-template-columns:1fr}.pot b{font-size:34px}}
+/* playful layer */
+.top .b{white-space:nowrap}
+.card{border:0;border-radius:20px;box-shadow:0 3px 0 var(--line)}
+header{border:0}.logo{font-size:24px;font-weight:800;color:var(--go)}h1{font-size:34px;font-weight:800}h2{font-weight:700;font-size:19px}
+.b{border-radius:14px;box-shadow:0 4px 0 var(--godark);transition:transform .08s,box-shadow .08s}
+.b:active{transform:translateY(3px);box-shadow:0 1px 0 var(--godark)}
+.b.alt{background:#fff;border:2px solid var(--go);box-shadow:none}.b.bad{background:#fff;border:2px solid var(--bad);box-shadow:none}
+input,select,textarea{border-radius:12px;border-width:2px}nav button{border-radius:12px}
+.row{grid-template-columns:52px 1fr auto;align-items:center;padding:14px 18px}.row svg{grid-row:span 2;width:52px;height:58px}
+.row:first-child{border-radius:20px 20px 0 0}.row:last-child{border-radius:0 0 20px 20px}.row:only-child{border-radius:20px}
+.pot{border-radius:20px 20px 0 0;align-items:center;flex-wrap:nowrap;justify-content:flex-start;gap:24px}.pot svg{width:132px;height:148px;flex:none}
+.pot b{font-size:44px;font-weight:800;margin-bottom:6px}.pot.empty{background:#c3e4e0}
+.track{height:16px;border-radius:8px}.track i{border-radius:8px}.dot{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:8px;vertical-align:-1px}
+.win{background:var(--held);color:var(--heldink);border-radius:16px;padding:16px;font-size:18px}.win b{display:block;font-size:36px;line-height:1.1}
+.bit{position:fixed;top:-20px;width:11px;height:16px;border-radius:3px;pointer-events:none;animation:fall 2.2s ease-in forwards}
+.drop circle{animation:drop .5s cubic-bezier(.3,1.4,.6,1) backwards}
+@keyframes fall{to{transform:translateY(105vh) rotate(620deg)}}@keyframes drop{from{transform:translateY(-90px);opacity:0}}
+@media(max-width:560px){.pot{gap:14px;padding:16px}.pot svg{width:92px;height:104px}.pot b{font-size:30px}h1{font-size:29px}}
+@media(prefers-reduced-motion:reduce){.bit{display:none}.drop circle{animation:none}.b{transition:none}}
+/* market layer */
+@media(max-width:700px){.cols>div:first-child{display:contents}.cols>.panel{order:1}.cols>div:first-child>*{min-width:0}.cols>div:first-child>:not(:first-child){order:2}.cols h2{margin:8px 0 -8px}}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;background:var(--bg);padding:4px;border-radius:14px}
+.seg button{border:0;background:none;border-radius:10px;padding:9px 6px;font-weight:600}.seg [aria-pressed=true]{background:var(--ink);color:#fff}
+dl{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:0}dd{margin:0;text-align:right;font-weight:700}dt{color:var(--mute)}
+.pick{border:2px solid var(--line);background:#fff;border-radius:10px;padding:5px 12px;font-weight:600}.pick[aria-pressed=true]{border-color:var(--ink)}
+.bk td,.bk th{padding:9px 18px}.bk .buy{background:#eef8f6}.line{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line)}.line:last-child{border:0}
+.line small{display:block;color:var(--mute);font-size:14px}.line .b{padding:6px 12px}.pot b.long{font-size:34px}
+@media(max-width:560px){.pot b.long{font-size:25px}td,th{padding:12px}}
+</style>
+</head>
+<body>
+<div class="note"><span>Mockup with sample data. Refresh to reset.</span><label>View as&nbsp;<select id="who"></select></label><span id="skip"></span></div>
+<header><div class="bar"><span class="logo">BetLocal</span><nav id="nav"></nav><div class="bal" id="bal"></div></div></header>
+<main id="main"></main>
+<script>
+// Money is in units of $0.00001. Prices are whole cents (1 cent = 1000 units). Shares are whole.
+const roles={Sam:'trader',Riley:'trader',Jordan:'resolver',Casey:'reviewer',Alex:'house'},people=Object.keys(roles);
+const CENT=1000,USD=100000,BIG=500*USD,REVIEW=5000*USD,MAXPOS=2500*USD,REBATE=15;
+const cats={Sports:5,Elections:5,Finance:5,Tech:5,Other:5,Culture:1,Weather:1,Economics:1,Geopolitics:0};
+let me='Sam',view='markets',cur=null,seq=1,q='',filt='all',pend=null,house=0,rebates=0,msg='';
+let sel={i:0,side:'Y',act:'buy',type:'now',qty:'50',px:'50'};
+const wallet={},hold={},qs=[],seen=new Set();
+const $=u=>'$'+(u/USD).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const $f=u=>u>0&&u<CENT?'under $0.01':$(u);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const N=n=>n.toLocaleString('en-US'),word={Y:'Yes',N:'No'};
+const label={OPEN:'Open',CLOSED:'Waiting for result',POSTED:'Result posted',REVIEW:'Under review',APPROVAL:'Needs approval',PAID:'Paid out',VOID:'Void, paid 50¢ a share'};
+const tint=['#0a8f86','#ef5b3c','#3b6fd4','#e58a00','#c43d7c','#5b8c1f','#6d4fc2','#5a6b75'];
+const done=e=>e.state==='PAID'||e.state==='VOID',by=id=>qs.find(e=>e.id===id);
+const cash=w=>{wallet[w]??=0;hold[w]??=0};
+const P=(m,w)=>m.pos[w]??={Y:0,N:0,rY:0,rN:0,cY:0,cN:0};
+const held=(m,w,s)=>m.pos[w]?m.pos[w][s]+m.pos[w]['r'+s]:0;
+const stakeIn=(e,w)=>e.ms.reduce((n,m)=>n+(m.pos[w]?m.pos[w].cY+m.pos[w].cN:0),0);
+const escrow=e=>e.ms.reduce((n,m)=>n+m.esc,0);
+// Every order sits on one Yes-price axis: buying No at 38 is the same as offering Yes at 62.
+const bid=o=>(o.side==='Y')===(o.act==='buy'),ax=o=>o.side==='Y'?o.px:100-o.px;
+const against=(m,b)=>m.orders.filter(o=>bid(o)!==b).sort((x,y)=>(b?ax(x)-ax(y):ax(y)-ax(x))||x.id-y.id);
+const feeOf=(n,rate,p)=>Math.round(n*rate*p*(100-p)/10);
+function newQ(title,cat,closes,outs,creator){const e={id:seq++,title,cat,rate:cats[cat],closes,creator,state:'OPEN',fees:0,vol:0,hist:[creator+' opened the market'],ms:outs.map((name,i)=>({name,i,orders:[],pos:{},esc:0,last:null}))};e.ms.forEach(m=>m.e=e);qs.unshift(e);return e}
+function cancel(m,o){if(o.act==='buy'){const a=o.px*CENT*o.qty;hold[o.w]-=a;wallet[o.w]+=a}else{const p=P(m,o.w);p['r'+o.side]-=o.qty;p[o.side]+=o.qty}m.orders=m.orders.filter(x=>x!==o)}
+function fill(m,t,k,n){const y=ax(k),e=m.e;
+ for(const x of[t,k]){const p=P(m,x.w),s=x.side,a=(s==='Y'?y:100-y)*CENT*n;
+  if(x.act==='buy'){if(x===k)hold[x.w]-=a;else wallet[x.w]-=a;p[s]+=n;p['c'+s]+=a;m.esc+=a}
+  else{const had=p[s]+p['r'+s];p['c'+s]=Math.round(p['c'+s]*(had-n)/had);if(x===k)p['r'+s]-=n;else p[s]-=n;wallet[x.w]+=a;m.esc-=a}}
+ const f=feeOf(n,e.rate,y),r=Math.floor(f*REBATE/100);wallet[t.w]-=f;wallet[k.w]+=r;house+=f-r;rebates+=r;e.fees+=f-r;
+ e.vol+=(t.side==='Y'?y:100-y)*CENT*n;m.last=y;t.qty-=n;k.qty-=n;if(!k.qty)m.orders=m.orders.filter(o=>o!==k)}
+const crosses=(o,k)=>bid(o)?ax(k)<=ax(o):ax(k)>=ax(o);
+function quote(m,o){let left=o.qty,cost=0,fee=0;for(const k of against(m,bid(o))){if(!left||!crosses(o,k))break;if(k.w===o.w)continue;const n=Math.min(left,k.qty),y=ax(k);cost+=(o.side==='Y'?y:100-y)*CENT*n;fee+=feeOf(n,m.e.rate,y);left-=n}return{n:o.qty-left,cost,fee,left}}
+function place(m,w,act,side,px,qty,wait){cash(w);const o={id:seq++,w,act,side,px,qty};
+ for(;;){if(!o.qty)break;const k=against(m,bid(o))[0];if(!k||!crosses(o,k))break;if(k.w===w){cancel(m,k);continue}fill(m,o,k,Math.min(o.qty,k.qty))}
+ if(o.qty&&wait){if(act==='buy'){const a=px*CENT*o.qty;wallet[w]-=a;hold[w]+=a}else{const p=P(m,w);p[side]-=o.qty;p['r'+side]+=o.qty}m.orders.push(o)}}
+const best=(m,act,s)=>{const k=against(m,(s==='Y')===(act==='buy')).find(o=>o.w!==me);return k?(s==='Y'?ax(k):100-ax(k)):null};
+function chance(m){const a=against(m,true)[0],b=against(m,false)[0];if(a&&b&&ax(a)-ax(b)<=10)return Math.round((ax(a)+ax(b))/2);return m.last}
+function close(e,w){e.ms.forEach(m=>m.orders.slice().forEach(o=>cancel(m,o)));e.state='CLOSED';e.hist.push(w+' closed trading and cancelled all waiting orders')}
+const winName=(e,v)=>e.ms.length===1?['Yes','No'][v]:e.ms[v].name;
+const winners=e=>e.ms.length===1?['Yes','No']:e.ms.map(m=>m.name);
+function post(e,v,w){e.win=v;e.state='POSTED';e.hist.push(w+' posted the result: '+winName(e,v))}
+function settle(e,none){e.final=escrow(e);e.got={};e.paidIn={};
+ e.ms.forEach(m=>{const w=none?null:e.ms.length===1?(e.win===0?'Y':'N'):(m.i===e.win?'Y':'N');
+  for(const x in m.pos){const p=m.pos[x],a=none?(p.Y+p.N)*USD/2:p[w]*USD;e.got[x]=(e.got[x]||0)+a;e.paidIn[x]=(e.paidIn[x]||0)+p.cY+p.cN;wallet[x]+=a;m.esc-=a}m.pos={}});
+ e.state=none?'VOID':'PAID';e.hist.push($(e.final)+' was paid out of escrow')}
+function wait24(e){e.hist.push('24 hours passed with no challenge');if(escrow(e)>=REVIEW)e.state='APPROVAL';else settle(e)}
+// sample data
+people.forEach(w=>{cash(w);wallet[w]=10000*USD});for(let i=1;i<=60;i++){cash('Member '+i);wallet['Member '+i]=5000*USD}
+let mm=1;const nm=()=>'Member '+(mm++%60+1);
+function seed(m,mid,trades,size){for(let i=0;i<trades;i++){const y=mid-2+(i*7)%5,n=size+(i*31)%size;place(m,nm(),'buy','N',100-y,n,true);place(m,nm(),'buy','Y',y,n,false)}
+ for(let k=1;k<5;k++){place(m,nm(),'buy','Y',mid-k,size*k+(k*17)%40,true);place(m,nm(),'buy','N',100-mid-k,size*k+(k*23)%40,true)}}
+let s=newQ('Will the office team win the trivia league?','Other','December 18',['Yes'],'Riley');seed(s.ms[0],55,8,30);place(s.ms[0],'Sam','buy','Y',60,60,false);close(s,'Jordan');post(s,0,'Jordan');wait24(s);
+s=newQ('Will January bring more than 4 inches of rain?','Weather','January 31',['Yes'],'Riley');seed(s.ms[0],34,14,40);
+s=newQ('Who wins the winter chili cook-off?','Culture','January 9',['Dana','Luis','Mei'],'Sam');seed(s.ms[0],27,9,35);seed(s.ms[1],41,12,45);seed(s.ms[2],31,10,35);place(s.ms[1],'Sam','buy','Y',45,80,false);
+s=newQ('Does the bridge reopen by December 20?','Other','December 20',['Yes'],'Sam');seed(s.ms[0],62,60,110);place(s.ms[0],'Sam','buy','N',42,120,false);place(s.ms[0],'Riley','buy','Y',66,150,false);close(s,'Jordan');post(s,0,'Jordan');
+s=newQ('Will the home team win on Saturday?','Sports','January 2',['Yes'],'Riley');seed(s.ms[0],62,20,60);place(s.ms[0],'Riley','buy','Y',65,100,false);
+// drawing
+function mix(e){const c=e.ms.map(m=>chance(m)??0);return e.ms.length===1?[c[0],100-c[0]]:c}
+function jar(e){const c=mix(e),t=c.reduce((a,b)=>a+b,0);let h='';if(!done(e)&&escrow(e)&&t){const a=[];let run=0;c.forEach((v,i)=>{run+=v;while(a.length<Math.round(run/t*36))a.push(i)});for(let i=0;i<36;i++){const row=i/6|0;h+=`<circle cx="${25+(i%6)*13.5+(row%2?4:0)}" cy="${100-row*12}" r="7.6" fill="${tint[a[(i*7)%36]]}" stroke="#fff" stroke-width="1.6"/>`}}
+ return`<svg viewBox="0 0 120 124" aria-hidden="true"><path d="M28 12h64v10c12 5 17 13 17 25v52c0 11-7 17-18 17H29c-11 0-18-6-18-17V47c0-12 5-20 17-25z" fill="#fff" fill-opacity=".72"/>${h}<path d="M28 20c-12 6-17 14-17 27v52c0 11 7 17 18 17h62c11 0 18-6 18-17V47c0-13-5-21-17-27" fill="none" stroke="#0e3140" stroke-width="4" stroke-linecap="round"/><rect x="22" y="6" width="76" height="14" rx="7" fill="#0e3140"/></svg>`}
+function party(){for(let i=0;i<44;i++){const b=document.createElement('i');b.className='bit';b.style.cssText=`left:${(i*29)%100}%;background:${tint[i%7]};animation-delay:${(i*53)%700}ms`;document.body.append(b);setTimeout(()=>b.remove(),3200)}}
+const B=(k,t,c='',v='')=>`<button type="button" class="b ${c}" data-act="${k}" data-v="${v}">${esc(t)}</button>`;
+const lead=e=>{if(e.state==='VOID')return'Void';if(e.state==='PAID')return winName(e,e.win)+' won';const c=e.ms.map(chance);if(c.every(x=>x==null))return'No price yet';if(e.ms.length===1)return c[0]+'% Yes';const i=c.indexOf(Math.max(...c.map(x=>x??0)));return e.ms[i].name+' '+c[i]+'%'};
+const needs=e=>(me==='Jordan'&&e.state==='CLOSED')||(me==='Casey'&&['REVIEW','APPROVAL'].includes(e.state))||(e.state==='POSTED'&&stakeIn(e,me)>0);
+function rows(t,x){return x.length?`<h2>${t}</h2><div class="card">${x.map(e=>`<button class="row" data-q="${e.id}">${jar(e)}<strong>${esc(e.title)}</strong><span class="amt">${esc(lead(e))}</span><small>${$(e.vol)} traded</small><small>${label[e.state]}${e.state==='OPEN'?' until '+esc(e.closes):''}</small></button>`).join('')}</div>`:''}
+function list(){const x=qs.filter(e=>e.title.toLowerCase().includes(q.toLowerCase())&&(filt==='all'||(filt==='mine'?stakeIn(e,me)>0||e.paidIn?.[me]:e.state==='OPEN'))),n=x.filter(needs);
+ document.getElementById('list').innerHTML=x.length?rows('Needs your attention',n)+rows('Active',x.filter(e=>!done(e)&&!n.includes(e)))+rows('Finished',x.filter(done)):'<p>No markets match. Change the search or filter.</p>'}
+const seg=(k,o)=>`<div class="seg" role="group">${o.map(([v,t])=>`<button type="button" data-set="${k}" data-v="${v}" aria-pressed="${sel[k]===v}">${t}</button>`).join('')}</div>`;
+const cents=p=>p==null?'no offers':p+'¢';
+function draft(e){const m=e.ms[sel.i],qty=/^\d{1,6}$/.test(sel.qty.trim())?+sel.qty:0,px=/^\d{1,2}$/.test(sel.px.trim())?+sel.px:0,now=sel.type==='now';
+ const o={w:me,act:sel.act,side:sel.side,qty,px:now?(sel.act==='buy'?99:1):px},v=qty&&o.px?quote(m,o):{n:0,cost:0,fee:0,left:qty};return{m,o,now,v,rest:now?0:v.left}}
+function check(e){const{m,o,now,v,rest}=draft(e);if(!o.qty)return'Enter a whole number of shares.';if(!o.px)return'Enter a price from 1 to 99 cents.';
+ if(now&&!v.n)return'Nobody is offering this right now. Choose "Name my price" to post your own offer.';
+ if(o.act==='sell'&&o.qty>(m.pos[me]?.[o.side]||0))return'You have '+N(m.pos[me]?.[o.side]||0)+' '+word[o.side]+' shares free to sell.';
+ if(o.act==='buy'){const need=v.cost+v.fee+rest*o.px*CENT;if(need>wallet[me])return'This needs '+$(need)+'. You have '+$(wallet[me])+' available.';if(stakeIn(e,me)+v.cost+rest*o.px*CENT>MAXPOS)return'The most you can have at stake here is '+$(MAXPOS)+'.'}return''}
+function summary(){const e=by(cur),{m,o,now,v,rest}=draft(e),buy=o.act==='buy',w=word[o.side],L=[];
+ if(v.n){L.push([buy?'Cost':'You receive',$(v.cost)],['Average price',(v.cost/v.n/CENT).toFixed(1)+'¢'],['Fee',e.rate?$f(v.fee):'none']);if(buy)L.push(['Pays if '+w+' wins',$(v.n*USD)],['Most you can lose',$(v.cost+v.fee)])}
+ if(rest&&o.px)L.push(['Waiting in the book',N(rest)+' at '+o.px+'¢, no fee']);if(now&&v.left&&v.n)L.push(['Not available',N(v.left)+' shares']);
+ document.getElementById('sum').innerHTML=L.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('');
+ document.getElementById('go').textContent=(buy?'Buy ':'Sell ')+(v.n&&!rest?`${N(v.n)} ${w} for ${$(v.cost)}`:o.qty&&o.px&&!now?`${N(o.qty)} ${w} at ${o.px}¢`:w)}
+function panel(e){const m=e.ms[sel.i],had=stakeIn(e,me);
+ if(e.state==='OPEN'){
+  if(roles[me]!=='trader')return`<h2>You are the ${roles[me]}</h2><p>You cannot trade in this market.</p>`+(me==='Jordan'?`<div class="btns">${B('close','Close trading now')}</div>`:'');
+  if(pend)return`<h2>Check this large trade</h2><p>${esc(pend.text)}</p><p class="mute">You could lose this full amount.</p><div class="btns">${B('yes','Confirm trade')}${B('no','Go back','alt')}</div>`;
+  const p=m.pos[me];return`<h2>${e.ms.length>1?esc(m.name):'Trade'}</h2><form id="tr" novalidate class="panel" style="padding:0">${seg('act',[['buy','Buy'],['sell','Sell']])}${seg('side',['Y','N'].map(x=>[x,word[x]+' '+cents(best(m,sel.act,x))]))}${seg('type',[['now','Trade now'],['wait','Name my price']])}<div class="${sel.type==='wait'?'two':''}"><label>Shares<input name="qty" inputmode="numeric" value="${esc(sel.qty)}"></label>${sel.type==='wait'?`<label>Price (¢)<input name="px" inputmode="numeric" value="${esc(sel.px)}"></label>`:''}</div><dl id="sum"></dl><p class="err" role="alert" id="err"></p><button class="b" id="go"></button></form>${msg?`<p role="status">${esc(msg)}</p>`:''}${p&&(held(m,me,'Y')||held(m,me,'N'))?`<p class="mute">You hold ${['Y','N'].filter(x=>held(m,me,x)).map(x=>N(held(m,me,x))+' '+word[x]).join(' and ')}.</p>`:''}`}
+ if(e.state==='CLOSED')return me==='Jordan'?`<h2>What happened?</h2><p>Traders get 24 hours to challenge your answer.</p><div class="btns">${winners(e).map((t,i)=>B('post',t,'alt',i)).join('')}</div>`:'<h2>Trading is closed</h2><p>Jordan will post the result.</p>';
+ if(e.state==='POSTED')return`<h2>Jordan says: ${esc(winName(e,e.win))}</h2><p>${escrow(e)>=REVIEW?'After 24 hours without a challenge, Casey must approve this payout because '+$(REVIEW)+' or more is in escrow.':'Winning shares are paid after 24 hours without a challenge.'}</p>`+(had?`<div class="btns">${B('chal','Challenge this result','bad')}</div>`:'');
+ if(e.state==='APPROVAL')return me==='Casey'?`<h2>Approve this payout?</h2><p>Jordan posted <b>${esc(winName(e,e.win))}</b>. Nobody challenged it.</p><div class="btns">${B('appr','Approve and pay '+$(escrow(e)))}${B('chal','Hold for review','bad')}</div>`:'<h2>Waiting for Casey</h2><p>A large payout needs a second person to approve it.</p>';
+ if(e.state==='REVIEW')return me==='Casey'?`<h2>Decide the result</h2><p>Your decision is final. Void pays 50¢ for every share.</p><div class="btns">${winners(e).map((t,i)=>B('rule',t,'alt',i)).join('')}${B('void','Void','bad')}</div>`:'<h2>Casey is reviewing this</h2><p>Escrow is held until there is a decision.</p>';
+ const g=e.got[me]||0,c=e.paidIn[me]||0,title=e.state==='VOID'?'This market was void':esc(winName(e,e.win))+' won';
+ return`<h2>${title}</h2>`+(c?(g>c?`<p class="win">You won!<b>${$(g)}</b>is in your wallet</p>`:`<p>You received <b>${$(g)}</b>.</p>`)+`<p class="mute">You paid ${$(c)} for the shares you held, before fees.</p>`:'<p>You held no shares at the end.</p>')}
+function book(m){const s=sel.side,lv=b=>{const g={};against(m,b).forEach(o=>{const p=s==='Y'?ax(o):100-ax(o);g[p]=(g[p]||0)+o.qty});return Object.entries(g).map(([p,n])=>[+p,n])};
+ const sells=lv(s==='Y').sort((a,b)=>a[0]-b[0]).slice(0,4).reverse(),buys=lv(s!=='Y').sort((a,b)=>b[0]-a[0]).slice(0,4);
+ return sells.length+buys.length?`<div class="card scroll" style="margin:0"><table class="bk"><thead><tr><th>${word[s]} shares</th><th>Price</th><th>Shares</th></tr></thead><tbody>${sells.map(([p,n])=>`<tr><td>For sale</td><td>${p}¢</td><td>${N(n)}</td></tr>`).join('')}${buys.map(([p,n])=>`<tr class="buy"><td>Wanted</td><td>${p}¢</td><td>${N(n)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="card panel"><p>No offers yet. Name your price to start this market.</p></div>'}
+function ordersOf(list){return list.length?`<h2>Your waiting orders</h2><div class="card">${list.map(([m,o])=>`<div class="line"><span>${o.act==='buy'?'Buy':'Sell'} ${N(o.qty)} ${word[o.side]} at ${o.px}¢<small>${esc(m.e.ms.length>1?m.name+', '+m.e.title:m.e.title)}</small></span><button class="b alt" data-cancel="${o.id}">Cancel</button></div>`).join('')}</div>`:''}
+const myOrders=es=>es.flatMap(e=>e.ms.flatMap(m=>m.orders.filter(o=>o.w===me).map(o=>[m,o])));
+function render(){
+ document.getElementById('who').innerHTML=people.map(w=>`<option value="${w}" ${w===me?'selected':''}>${w} (${roles[w]})</option>`).join('');
+ const tabs=[['markets','Markets']].concat(me==='Alex'?[['house','House']]:[['portfolio','Portfolio']]);
+ document.getElementById('nav').innerHTML=tabs.map(([k,t])=>`<button data-view="${k}" ${view===k?'aria-current="page"':''}>${t}</button>`).join('');
+ let worth=0;qs.forEach(e=>e.ms.forEach(m=>{const c=chance(m)??50;worth+=(held(m,me,'Y')*c+held(m,me,'N')*(100-c))*CENT}));
+ document.getElementById('bal').innerHTML=me==='Alex'?`<span><b>${$(house)}</b>Fees earned</span>`:`<span><b>${$(wallet[me])}</b>Available</span><span><b>${$(worth)}</b>Shares</span>`+(hold[me]?`<span><b>${$(hold[me])}</b>In orders</span>`:'');
+ const e=by(cur),M=document.getElementById('main');
+ document.getElementById('skip').innerHTML=view==='market'&&e.state==='POSTED'?'<button data-act="skip">Skip the 24-hour wait</button>':'';
+ if(view==='markets'){M.innerHTML=`<div class="top"><h1>Hi ${me}, what's your call?</h1>${roles[me]==='trader'?'<button class="b" data-view="new">New market</button>':''}</div><div class="find"><input id="q" type="search" aria-label="Search markets" placeholder="Search markets" value="${esc(q)}"><select id="filt" aria-label="Filter markets">${[['all','All markets'],['open','Open for trading'],['mine','Markets I am in']].map(([k,t])=>`<option value="${k}" ${k===filt?'selected':''}>${t}</option>`).join('')}</select></div><div id="list"></div>`;list()}
+ if(view==='market'){const fin=done(e),mx=mix(e);
+  const outs=e.ms.length===1?[['Yes',mx[0],0],['No',mx[1],1]]:e.ms.map((m,i)=>[m.name,chance(m),i]);
+  M.innerHTML=`<button class="back" data-view="markets">All markets</button><h1>${esc(e.title)}</h1><div class="mute">${e.cat}. ${e.rate?'Fee rate 0.0'+e.rate+', paid by the taker.':'No trading fee.'} Resolver: Jordan. Reviewer: Casey.</div><div class="cols"><div><div class="card"><div class="pot ${fin?'empty':''}">${jar(e)}<div><span>${fin?'Result':'Current chance'}</span><b class="${lead(e).length>9?'long':''}">${esc(lead(e))}</b><span>${fin?$(e.final)+' paid out':$(escrow(e))+' held in escrow'}<br>${label[e.state]}${e.state==='OPEN'?' until '+esc(e.closes):''}</span></div></div>${fin?'':outs.map(([n,c,i])=>`<div class="out"><div><span><i class="dot" style="background:${tint[i]}"></i>${esc(n)}</span><span>${c==null?'no price':c+'%'}</span></div><div class="track"><i style="width:${c||0}%;background:${tint[i]}"></i></div>${e.ms.length>1&&e.state==='OPEN'?`<button class="pick" data-pick="${i}" aria-pressed="${sel.i===i}">${sel.i===i?'Selected':'Trade '+esc(n)}</button>`:''}</div>`).join('')}</div>${e.state==='OPEN'?`<h2>Order book${e.ms.length>1?': '+esc(e.ms[sel.i].name):''}</h2>${book(e.ms[sel.i])}`:''}${ordersOf(myOrders([e]))}<h2>History</h2><div class="card"><ol>${e.hist.map(x=>`<li>${esc(x)}</li>`).join('')}</ol></div></div><div class="card panel">${panel(e)}</div></div>`;
+  if(document.getElementById('tr'))summary();if((e.got?.[me]||0)>(e.paidIn?.[me]||0)&&!seen.has(me+cur)){seen.add(me+cur);party()}}
+ if(view==='portfolio'){const x=qs.flatMap(e=>e.ms.flatMap(m=>['Y','N'].filter(s=>held(m,me,s)).map(s=>({e,m,s,n:held(m,me,s),c:m.pos[me]['c'+s]}))));
+  M.innerHTML=`<h1>Portfolio</h1>${x.length?`<div class="card scroll"><table><thead><tr><th>You hold</th><th>Paid</th><th>Worth now</th></tr></thead><tbody>${x.map(({e,m,s,n,c})=>{const p=chance(m)??50;return`<tr><td><button class="back" style="margin:0" data-q="${e.id}">${esc(e.title)}</button><br>${N(n)} ${word[s]}${e.ms.length>1?' on '+esc(m.name):''}</td><td style="white-space:nowrap">${$(c)}</td><td>${$((s==='Y'?p:100-p)*CENT*n)}</td></tr>`}).join('')}</tbody></table></div><p class="mute">Worth now uses the current chance. What you get when selling can be lower.</p>`:'<p>You hold no shares yet. Pick a market to make your first call.</p>'}${ordersOf(myOrders(qs))}`}
+ if(view==='house')M.innerHTML=`<h1>House earnings</h1><p>The house keeps ${100-REBATE}% of each taker fee. The other ${REBATE}% went to makers: ${$(rebates)} so far.</p><div class="card scroll"><table><thead><tr><th>Market</th><th>Traded</th><th>House fees</th></tr></thead><tbody>${qs.map(e=>`<tr><td>${esc(e.title)}<br><small class="mute">${e.cat}, rate ${e.rate?'0.0'+e.rate:'0'}</small></td><td>${$(e.vol)}</td><td>${$(e.fees)}</td></tr>`).join('')}<tr><td><b>Total</b></td><td><b>${$(qs.reduce((n,e)=>n+e.vol,0))}</b></td><td><b>${$(house)}</b></td></tr></tbody></table></div>`;
+ if(view==='new')M.innerHTML=`<button class="back" data-view="markets">All markets</button><h1>New market</h1><form class="card panel form" id="nf" novalidate><label>What will happen?<textarea name="t" rows="2" maxlength="120" placeholder="Will it snow here before January 15?"></textarea></label><label>Several outcomes? One per line, or leave empty for Yes or No<textarea name="o" rows="3"></textarea></label><div class="two"><label>Category<select name="cat">${Object.entries(cats).map(([k,r])=>`<option value="${k}">${k} (fee rate ${r?'0.0'+r:'0'})</option>`).join('')}</select></label><label>Trading closes<input name="c" type="date" value="2027-01-15"></label></div><p>Jordan will post the result and Casey will review it. Neither can trade.</p><p class="err" role="alert" id="err"></p><div><button class="b">Open market</button></div></form>`}
+function trade(){const e=by(cur),{m,o,now,v,rest}=draft(e);place(m,me,o.act,o.side,o.px,o.qty,!now);pend=null;
+ msg=(v.n?(o.act==='buy'?'Bought ':'Sold ')+N(v.n)+' '+word[o.side]+' for '+$(v.cost)+(v.fee?(o.act==='buy'?', plus':', minus')+' a fee of '+$f(v.fee):'')+'. ':'')+(rest?N(rest)+' '+word[o.side]+' waiting at '+o.px+'¢.':'')}
+document.addEventListener('input',x=>{const t=x.target;if(t.form?.id==='tr'){sel[t.name]=t.value;msg='';summary()}if(t.id==='q'){q=t.value;list()}});
+document.addEventListener('change',x=>{if(x.target.id==='who'){me=x.target.value;pend=null;msg='';if(!['markets','market'].includes(view))view='markets';render()}if(x.target.id==='filt'){filt=x.target.value;list()}});
+document.addEventListener('submit',x=>{x.preventDefault();const f=x.target,fail=t=>document.getElementById('err').textContent=t;
+ if(f.id==='tr'){const er=check(by(cur));if(er)return fail(er);const{o,v,rest}=draft(by(cur)),amt=v.cost+rest*o.px*CENT;
+  if(o.act==='buy'&&amt>=BIG)pend={text:`You are buying ${N(v.n+rest)} ${word[o.side]} shares for up to ${$(amt+v.fee)}, including fees.`};else trade()}
+ else{const o=f.o.value.split('\n').map(z=>z.trim()).filter(Boolean),t=f.t.value.trim();if(!t)return fail('Describe what will happen.');if(o.length===1||o.length>8||new Set(o.map(z=>z.toLowerCase())).size<o.length)return fail('Enter 2 to 8 different outcomes, or leave the box empty.');if(!f.c.value)return fail('Choose a closing date.');
+  cur=newQ(t,f.cat.value,new Date(f.c.value+'T12:00').toLocaleDateString('en-US',{month:'long',day:'numeric'}),o.length?o:['Yes'],me).id;sel={i:0,side:'Y',act:'buy',type:'wait',qty:'50',px:'50'};view='market'}
+ render()});
+document.addEventListener('click',x=>{const b=x.target.closest('button');if(!b)return;const d=b.dataset,e=by(cur);
+ if(d.view){view=d.view;pend=null;msg='';render()}else if(d.q){cur=+d.q;view='market';pend=null;msg='';sel={i:0,side:'Y',act:'buy',type:'now',qty:'50',px:'50'};render()}
+ else if(d.set){sel[d.set]=d.v;msg='';if(d.set==='type'&&d.v==='wait')sel.px=String(best(e.ms[sel.i],sel.act,sel.side)??50);render();document.querySelector(`[data-set="${d.set}"][data-v="${d.v}"]`)?.focus()}
+ else if(d.pick){sel.i=+d.pick;pend=null;msg='';render()}
+ else if(d.cancel){for(const z of qs)for(const m of z.ms){const o=m.orders.find(k=>k.id===+d.cancel);if(o)cancel(m,o)}render()}
+ else if(d.act){const v=+d.v;({close:()=>close(e,me),post:()=>post(e,v,me),skip:()=>wait24(e),yes:trade,no:()=>{pend=null},chal:()=>{e.state='REVIEW';e.hist.push(me+(me==='Casey'?' held the payout for review':' challenged the result'))},
+  appr:()=>{e.hist.push('Casey approved the payout');settle(e)},rule:()=>{e.win=v;e.hist.push('Casey ruled: '+winName(e,v));settle(e)},void:()=>{e.hist.push('Casey ruled the market void');settle(e,true)}})[d.act]();render()}});
+render();
+</script>
+</body>
+</html>

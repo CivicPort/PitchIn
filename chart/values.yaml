@@ -1,0 +1,7 @@
+image: betlocal:dev
+nodePort: 30080
+app: { replicas: 2 }
+worker: { replicas: 1 }
+postgres: { image: "postgres:17-alpine", storage: 5Gi }
+# Settings from src/config.ts, for example { CHALLENGE_SECONDS: "3600" }
+env: {}

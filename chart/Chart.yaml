@@ -1,0 +1,4 @@
+apiVersion: v2
+name: betlocal
+description: Play-money prediction market
+version: 1.0.0
