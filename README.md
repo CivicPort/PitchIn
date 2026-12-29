@@ -1,7 +1,19 @@
 # Pitch In
 
-A play-money prediction market that runs in a local Kubernetes cluster. People trade Yes and No
-shares with each other, winning shares pay $1.00, and the house keeps a small fee on trades.
+Pitch In teaches kids about money through chores. They earn minutes by doing chores, then spend, save, invest or risk
+them, and see for themselves how compound interest, inflation and betting work. A parent confirms the chores and
+decides which parts are on. It never holds or moves real money, and it runs on your own computer.
+
+| Home | Chores |
+| --- | --- |
+| ![Home, with all your minutes, the Bank and the next reward](docs/screenshots/home.webp) | ![Chores, for earning and spending minutes, the family jar and badges](docs/screenshots/chores.webp) |
+
+| Bonds | Funds |
+| --- | --- |
+| ![Bonds, showing what 10 minutes grow to after a month](docs/screenshots/bonds.png) | ![Three funds with small, medium and big ups and downs](docs/screenshots/funds.webp) |
+
+There is also a cash mode, a prediction market where people trade Yes and No shares with each other. Winning shares
+pay $1.00 and the house keeps a small fee on trades. That cash is not real either.
 
 ## Start
 
@@ -46,7 +58,7 @@ In **House**, open **Betting** and choose what people can bet on:
 - **Themselves:** bets on things people cannot control end. Anyone can still bet Yes on themselves, up to the bet limit, and a starter trader takes the other side.
 - **Nothing:** no betting at all.
 
-When bets end, waiting orders are returned and bets already made still pay out. **How betting went** then shows each person what betting cost or won them, with bets on themselves counted apart. Chores, rewards, streaks and the family jar carry on. You can also change the app's name in **House**, under **Settings**.
+When bets end, waiting orders are returned and bets already made still pay out. **How betting went** then shows each person what betting cost or won them, with bets on themselves counted apart. Chores, rewards, streaks and the family jar carry on.
 
 ### The Bank
 
@@ -134,6 +146,35 @@ Both use port 8090. To run both on one computer, start the simple one the first 
 
 Backups hold everyone's names, balances and password hashes. Keep them private.
 
+## Architecture
+
+```mermaid
+flowchart TB
+  browser["Browser<br/>React web app"]
+  subgraph cluster["Kubernetes (kind) or Docker Compose"]
+    app["App: web pages and API<br/>Node and Fastify, 2 copies"]
+    worker["Worker: timed jobs<br/>Node, 1 copy"]
+    db[("Postgres 17<br/>ledger and everything else")]
+  end
+  market["Alpha Vantage<br/>real market prices"]
+  browser -->|"pages and API"| app
+  app -.->|"live updates"| browser
+  app <-->|"SQL and change notices"| db
+  worker <-->|"SQL and change notices"| db
+  worker -.->|"only if an admin turns it on"| market
+```
+
+- **App** serves the web pages and the API. It keeps nothing itself, so Kubernetes runs two copies and can update them one at a time without a pause. The simple version runs one.
+- **Worker** does what happens on a schedule: closing and paying out bets, monthly growth, daily fund prices, rising prices and the hourly ledger check.
+- **Postgres** holds everything, and only the app and worker can reach it. New files in `migrations/` are applied before the app starts.
+- **Live updates:** when something changes, the app or worker tells Postgres, Postgres tells every copy of the app, and open pages refresh themselves.
+
+**The ledger.** Every minute and every dollar sits in an account, and moves only by a transfer whose entries add up to zero. Balances change through those entries and nowhere else, and the database itself refuses a transfer that does not balance. The worker checks the whole ledger every hour.
+
+**One bet, start to finish.** An order locks its market, is matched with waiting orders, and moves minutes in the same database transaction, so it happens completely or not at all. When the bet ends, the resolver posts a result, there is time to challenge it, and then the worker pays the winners.
+
+**Many families.** Each family has its own set of tables and its own database role, so one family's requests cannot read another's. The super admin's page reads a separate list of families. See [docs/FAMILIES.md](docs/FAMILIES.md).
+
 ## Where things are
 
 | Path | Holds |
@@ -148,15 +189,18 @@ Backups hold everyone's names, balances and password hashes. Keep them private.
 | `src/prices.ts` | Rising reward prices |
 | `src/real-market.ts` | Looking up the real market, only when an admin chose that |
 | `src/starter.ts` | The optional automatic trader |
+| `src/family-badges.ts` | Badges parents make and give |
+| `src/platform.ts` | The super admin's side, when one copy holds many families |
 | `src/families.ts` | The list of families, when one copy holds many |
 | `src/worker.ts` | Closing times, payouts and the hourly ledger check |
 | `src/server.ts` | Starts the web server |
 | `src/routes/` | The API, one file per topic: signing in, reading, trading, chores, the Bank and House |
 | `src/config.ts` | Limits and fee rates |
+| `chart/`, `kind.yaml` | Kubernetes setup |
+| `compose.yaml`, `scripts/simple.sh` | The simple version |
 | `web/src/` | The web app, one file per page. `main.tsx` picks the page and `parts.tsx` holds shared pieces |
 
 Run `make format` after editing to keep the layout consistent.
-| `chart/`, `kind.yaml` | Kubernetes setup |
 
 Change a limit by adding it to `env` in `chart/values.yaml`, then run `make up`.
 See [docs/PLAN.md](docs/PLAN.md) for the design and what is not built yet.
