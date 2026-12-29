@@ -1,4 +1,4 @@
 apiVersion: v2
-name: betlocal
+name: pitchin
 description: Play-money prediction market
 version: 1.0.0

@@ -1,6 +1,6 @@
-# BetLocal plan
+# pitchin plan
 
-BetLocal runs betting pools. It holds everyone's stakes in escrow, then splits the pot among
+pitchin runs betting pools. It holds everyone's stakes in escrow, then splits the pot among
 the people who backed the right outcome.
 
 **Status:** proposal, version 2 (group pools, bigger stakes, many users). No application code exists yet.

@@ -1,0 +1,12 @@
+Raspberry Pi 5: Raspberry Pi 5, 4 GB
+Active Cooler: Raspberry Pi Active Cooler
+M.2 HAT+: Raspberry Pi SSD Kit, 256 GB (M.2 HAT+ with drive)
+Board screw M2.5 (4): ISO 10642 M2.5 x 12, countersunk
+Lid screw M3 (4): ISO 10642 M3 x 35, countersunk
+Rubber foot (4): Self-adhesive rubber foot, 11 mm x 5 mm
+PETG V-0 filament, cream: About 42 g, for: Base, Jar emblem. Buy a flame-retardant one whose data sheet says UL 94 V-0 at 1.5 mm or thinner. Ordinary PETG or ABS keeps burning once lit. A rated filament makes a better box, but it does not certify what you print.
+PETG V-0 filament, coral: About 39 g, for: Lid, Power button. The same flame-retardant kind as the cream one.
+Raspberry Pi 27W USB-C Power Supply: The official one, with the plug for your country. It gives 5.1 V at 5 A.
+USB adapter for M.2 NVMe drives: It must take the short 2230 size. You use it once, to put the system on the drive.
+Ethernet cable: Optional. It can use Wi-Fi instead.
+Super glue gel: A few drops, for the jar. Keep it away from children.

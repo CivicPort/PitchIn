@@ -6,3 +6,5 @@ test
 chart
 .git
 *.log
+.env
+simple.env*

@@ -1,6 +1,6 @@
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
-name: betlocal
+name: pitchin
 nodes:
   - role: control-plane
     extraPortMappings: # reachable from this Mac only

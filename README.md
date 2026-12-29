@@ -1,4 +1,4 @@
-# BetLocal
+# Pitch In
 
 A play-money prediction market that runs in a local Kubernetes cluster. People trade Yes and No
 shares with each other, winning shares pay $1.00, and the house keeps a small fee on trades.
@@ -7,23 +7,117 @@ shares with each other, winning shares pay $1.00, and the house keeps a small fe
 
 Needs Docker (or Podman's Docker mode), kind, kubectl, Helm, Node 24 or newer, and make.
 
-    make up            # creates the cluster and starts BetLocal at http://localhost:8090
-    make admin-code    # prints the invite code for the first admin
+    make up            # creates the cluster and starts Pitch In at http://localhost:8090
 
-Open the page, choose "I have an invite code", and create your admin account. Then use **House** to
-invite people. Each market needs a resolver and a reviewer, and neither can trade in it, so two
+Open the page and pick a name and password. The first person to sign up is the admin, so do this
+before opening it to your Wi-Fi. Then add everyone else under **People** in **House**, as members or
+admins, or send them an invite or the family code. Each market needs a resolver and a reviewer, and neither can trade in it, so two
 people trading with each other means four accounts. The starter trader can stand in for one trader.
 
 ## Playing for chores
 
-In **House**, turn on **Chores instead of money**. New markets are then bet in minutes, with no fees.
+In **House**, turn on **Chores instead of money**. New bets are then made in minutes, with no fees.
 
 - Everyone starts at 0 and earns minutes by doing chores. An admin confirms each one.
 - A winning share pays 1 minute. Losing costs minutes already earned, so nobody ends up owing chores.
-- Minutes can be spent on rewards, such as skipping a chore. The admin sets both lists in **House**.
+- Minutes can be spent on rewards, such as skipping a chore. The admin sets both lists in **House**. An admin taps **Redeemed** once a reward is given. Rewards ticked **Automatic** are redeemed right away.
+- An admin can give a chore to someone in **House**, or tick some chores and people and press **Randomize**, which deals them out so everyone gets about the same minutes. It shows on their **Chores** page with a **Complete** button. If the admin picks **Not done**, it goes back on their list.
+- The family jar is a shared goal, such as pizza night. An admin starts it in **House** and people put minutes in. Cancelling it gives everyone their minutes back.
+- Doing chores on days in a row builds a streak and earns badges, and so does doing 1, 10, 25, 50 or 100 chores. A badge is kept even when the streak ends. These badges are not worth any minutes.
+- Parents can also make their own badges in **House**, with bonus minutes if they like, and give them to a child.
+- Each chore counts once a day for each person. **House** can allow more, up to 10. A chore an admin does not accept is not counted.
+- **Bet limits** are only for bets. They never stop anyone from doing chores, getting rewards or using the Bank.
 - A starter trader's minutes come from the house, not from chores.
 
 Markets already open finish the way they started. Cash and minutes are kept when the switch changes.
+
+### Bets about a person
+
+A market can be about someone, such as "Will Steve clean his room by Friday?" Only that person or an admin can open
+it. They can bet Yes on themselves but never No, and they cannot decide the result. When someone opens a bet on themselves, an admin has to approve it in **House** first, and no minutes are used until then. If nobody wants the other side,
+an admin can add a starter trader. Every minutes market has a bet limit for each person. The admin sets the highest
+limit in **House**, and whoever opens a market can choose a lower one.
+
+### After the lesson
+
+In **House**, open **Betting** and choose what people can bet on:
+
+- **Everything:** any market.
+- **Themselves:** bets on things people cannot control end. Anyone can still bet Yes on themselves, up to the bet limit, and a starter trader takes the other side.
+- **Nothing:** no betting at all.
+
+When bets end, waiting orders are returned and bets already made still pay out. **How betting went** then shows each person what betting cost or won them, with bets on themselves counted apart. Chores, rewards, streaks and the family jar carry on. You can also change the app's name in **House**, under **Settings**.
+
+### The Bank
+
+An admin can turn on the **Bank** in **House**, under **Bank**. It then has its own page. Everyone then sees on **Home** what they have in it, and whether each part is up or down. It starts off. It has up to three choices, and bonds and the funds each have their own switch:
+
+- **Savings** grow by a set percentage each month (5% unless changed), counted for the time the minutes were there. They cannot lose anything.
+- **Bonds** lock minutes for 1, 3 or 6 months at a rate fixed when they are bought (6%, 7% and 8% a month unless changed). Cashing in early gives back only what was put in.
+- **Funds** each have one new price a day, at 21:00 UTC, and can lose minutes. Buying and selling wait for the next price. There are three, so people can compare risks:
+
+| Fund | Average daily change | Most in a day | Months in 100 that end lower |
+| --- | --- | --- | --- |
+| Steady | 0.18% up | 2% either way | about 8 |
+| Market | 0.25% up | 5% either way | about 19 |
+| Wild | 0.35% up | 12% either way | about 36 |
+
+These numbers are for made-up prices, which the app draws at random when they are due. Prices can come from two places, chosen in **House**:
+
+- **Made up (offline)** is the default. Nothing goes online.
+- **Real market (online)** follows SPY, a fund that tracks the S&P 500. Each day Market moves by the same percentage, Steady by half of it and Wild by three times it. It needs your own free key from [Alpha Vantage](https://www.alphavantage.co/support/#api-key), whose [terms](https://www.alphavantage.co/terms_of_service/) allow personal, non-commercial use. Selling a product with this in it needs their written permission. The app looks every 4 hours and sends only the key and the name SPY. The key is kept in the database, so backups contain it. With no internet or on a holiday, prices stay where they were.
+
+Minutes in the funds are always pretend. Turning any of these off gives everyone back what theirs is worth at that moment, and turning the Bank off ends all three.
+
+Anyone can also **ask for a raise** on the **Chores** page. They pick a chore, say what it should pay and give a reason, and an admin answers in **House**. A yes changes what that chore pays everyone.
+
+**Rising prices** is one more switch there, to teach inflation. While it is on, every reward costs a little more each month (3% unless changed), starting a month after it is turned on. The **Bank** page then compares what minutes grow to with what a reward will cost, so people can see when saving falls behind. Turning it off puts rewards back at the prices you set.
+
+## Many families in one copy
+
+This is off by default, and the home version does not need it. Turned on with `FAMILIES=many make up`, one copy holds many families. Each has its own tables, and people also type their family's name when they log in. The super admin manages them at `/platform`, which shows each family's name, email, sign-up date, status and number of people, and never what is inside. To make a super admin, or to reset their password, run the last command below and use the code on that page within an hour. Commands for the server:
+
+```sh
+node src/families.ts add smith-home   # prints a setup code for the family's first admin
+node src/families.ts list
+node src/families.ts code smith-home  # a new setup code, if the first was lost
+node src/platform.ts admin alex       # prints a code for a super admin named alex
+```
+
+The setting stays on for later `make up` runs. With only one family, `FAMILIES= make up` turns it off again. Data that was used at home becomes the first family, named `home`. Once there are more families, the app refuses to start without `FAMILIES=many`, so none is hidden by mistake. The design and what comes next are in [docs/FAMILIES.md](docs/FAMILIES.md).
+
+## Letting the family sign up
+
+In **House**, turn on the family code and share it. Anyone who can open the page and has the code can sign up with
+their own name and password. They join as members with nothing in their wallet. **New code** stops the old one
+working, and turning it off stops sign-up. Neither affects people who already joined. For one person, or to give
+someone starting cash, create an invite instead.
+
+## Opening it on phones
+
+    make wifi-on     # phones on the same Wi-Fi can open Pitch In
+    make wifi-off    # back to this Mac only
+
+`make wifi-on` prints the address to type into the phone. Run it again if that address stops working, because your
+router can give this Mac a new one. The Mac has to be awake. Only the web page is shared, never the database. Anyone
+on the Wi-Fi can reach the login page, and the connection is not encrypted, so use a password you use nowhere else,
+and turn it off on Wi-Fi you share with strangers.
+
+## Two ways to run it
+
+Both run the same code, and a backup from one can be restored into the other.
+
+| | Simple | Kubernetes |
+|---|---|---|
+| Good for | One family, a Raspberry Pi | Many users, updates without a pause |
+| Needs | Docker with Compose | Docker, kind, kubectl and Helm |
+| Start | `make simple-up` | `make up` |
+| Back up | `make simple-backup` | `make backup` |
+| Restore | `make simple-restore FILE=...` | `make restore FILE=...` |
+
+The simple version runs one copy of the app, so updates cause a short pause. `make simple-up WIFI=yes` lets other
+devices on your network open it, and `WIFI=no` closes it again. Its passwords are in `simple.env`, so keep that file.
+Both use port 8090. To run both on one computer, start the simple one the first time with `WEB_PORT=8092 make simple-up`.
 
 ## Everyday commands
 
@@ -49,11 +143,19 @@ Backups hold everyone's names, balances and password hashes. Keep them private.
 | `src/matching.ts` | Placing, matching and cancelling orders |
 | `src/questions.ts` | Creating, closing, settling and voiding markets |
 | `src/chores.ts` | Playing for chores: who owes what, and confirming it |
+| `src/bank.ts`, `src/bonds.ts`, `src/fund.ts` | The Bank: savings, bonds and the three funds |
+| `src/raises.ts` | Asking for a chore to pay more |
+| `src/prices.ts` | Rising reward prices |
+| `src/real-market.ts` | Looking up the real market, only when an admin chose that |
 | `src/starter.ts` | The optional automatic trader |
+| `src/families.ts` | The list of families, when one copy holds many |
 | `src/worker.ts` | Closing times, payouts and the hourly ledger check |
-| `src/server.ts` | The API and web server |
+| `src/server.ts` | Starts the web server |
+| `src/routes/` | The API, one file per topic: signing in, reading, trading, chores, the Bank and House |
 | `src/config.ts` | Limits and fee rates |
-| `web/` | The web app |
+| `web/src/` | The web app, one file per page. `main.tsx` picks the page and `parts.tsx` holds shared pieces |
+
+Run `make format` after editing to keep the layout consistent.
 | `chart/`, `kind.yaml` | Kubernetes setup |
 
 Change a limit by adding it to `env` in `chart/values.yaml`, then run `make up`.

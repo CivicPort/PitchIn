@@ -1,0 +1,85 @@
+// Signing in, joining and signing out.
+import { type FastifyRequest, type FastifyInstance } from 'fastify'
+import { config } from '../config.ts'
+import { inFamily, Oops, pool, type Family } from '../db.ts'
+import * as families from '../families.ts'
+import { signupsOpen } from '../platform.ts'
+import * as users from '../users.ts'
+import { str, body, input } from './shared.ts'
+
+export const COOKIE = 'session'
+export const cookieOptions = {
+  path: '/',
+  httpOnly: true,
+  sameSite: 'strict' as const,
+  secure: config.secureCookies,
+  maxAge: 14 * 86400,
+}
+
+/** With many families the cookie is "<family>.<token>". The token is only ever looked up in that family's own tables. */
+export const cookieFor = (family: Family, token: string) =>
+  config.manyFamilies ? `${family.id}.${token}` : token
+export async function sessionFrom(request: FastifyRequest) {
+  const cookie = request.cookies[COOKIE]
+  if (!cookie) return
+  if (!config.manyFamilies) return { family: families.HOME, token: cookie }
+  const [, id, token] = /^(\d{1,9})\.([\w-]+)$/.exec(cookie) ?? []
+  const family = id && (await families.familyById(Number(id)))
+  return family ? { family, token } : undefined
+}
+
+export function signInRoutes(app: FastifyInstance) {
+  // Shown before anyone logs in. With many families it says nothing about any of them.
+  app.get('/api/name', async () =>
+    config.manyFamilies
+      ? { name: 'Pitch In', setup: false, many: true, signups: await signupsOpen() }
+      : { name: 'Pitch In', setup: await users.needsSetup(pool), many: false },
+  )
+  const slow = {
+    rateLimit: {
+      max: 10,
+      timeWindow: '1 minute',
+      hook: 'preHandler' as const,
+      keyGenerator: (request: FastifyRequest) => {
+        const { family, name } = (request.body ?? {}) as Record<string, unknown>
+        return `${request.url} ${request.ip} ${families.tidyName(String(family))} ${String(name).toLowerCase()}`
+      },
+    },
+  }
+  type Typed = { family?: string; name: string; password: string; code?: string }
+  const creds = { family: str(40, 0), name: str(30), password: str(200) }
+  const familyOf = async ({ family }: Typed) =>
+    config.manyFamilies ? families.familyByName(family ?? '') : families.HOME
+  app.post('/api/login', { config: slow, schema: body(creds, ['family']) }, async (request, reply) => {
+    const typed = input<Typed>(request)
+    const family = await familyOf(typed)
+    if (!family) return users.loginNowhere(typed.password)
+    const token = await inFamily(family, async () =>
+      users.startSession(pool, await users.login(typed.name, typed.password)),
+    )
+    reply.setCookie(COOKIE, cookieFor(family, token), cookieOptions)
+    return { ok: true }
+  })
+  app.post(
+    '/api/register',
+    { config: slow, schema: body({ ...creds, code: str(100, 0) }, ['code', 'family']) },
+    async (request, reply) => {
+      const typed = input<Typed>(request)
+      const code = typed.code ?? ''
+      const family = await familyOf(typed)
+      if (!family) throw new Oops(users.WRONG_CODE)
+      if (families.stopped(family)) throw new Oops('This family is paused. Ask a parent.', 403)
+      const mayStart = !config.manyFamilies || (await families.setupCodeOk(family, code))
+      const token = await inFamily(family, async () =>
+        users.startSession(pool, await users.register(code, typed.name, typed.password, mayStart)),
+      )
+      reply.setCookie(COOKIE, cookieFor(family, token), cookieOptions)
+      return { ok: true }
+    },
+  )
+  app.post('/api/logout', async (request, reply) => {
+    await users.endSession(pool, (await sessionFrom(request))!.token)
+    reply.clearCookie(COOKIE, { path: '/' })
+    return { ok: true }
+  })
+}

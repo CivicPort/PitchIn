@@ -6,10 +6,10 @@ const num = (k: string, d: number) => {
 export const USD = 100_000 // money units in a dollar
 export const CENT = 1_000
 export const config = {
-  databaseUrl: process.env.DATABASE_URL ?? 'postgres://betlocal:betlocal@127.0.0.1:55432/betlocal',
+  databaseUrl: process.env.DATABASE_URL ?? 'postgres://pitchin:pitchin@127.0.0.1:55432/pitchin',
+  manyFamilies: process.env.FAMILIES === 'many', // see src/families.ts. Anything else is the home version, for one family
   port: num('PORT', 3000),
   poolSize: num('POOL_SIZE', 15),
-  setupCode: process.env.SETUP_CODE ?? '',
   secureCookies: process.env.SECURE_COOKIES === 'true',
   challengeSeconds: num('CHALLENGE_SECONDS', 24 * 3600),
   resultDeadlineSeconds: num('RESULT_DEADLINE_SECONDS', 7 * 24 * 3600),
@@ -24,6 +24,15 @@ export const config = {
 }
 // Taker fee rates in hundredths, as published by Polymarket on 2026-12-29.
 export const categories: Record<string, number> = {
-  Sports: 5, Elections: 5, Finance: 5, Tech: 5, Other: 5,
-  'Other politics': 1, 'Other crypto': 1, Culture: 1, Weather: 1, Economics: 1, Geopolitics: 0,
+  Sports: 5,
+  Elections: 5,
+  Finance: 5,
+  Tech: 5,
+  Other: 5,
+  'Other politics': 1,
+  'Other crypto': 1,
+  Culture: 1,
+  Weather: 1,
+  Economics: 1,
+  Geopolitics: 0,
 }

@@ -1,5 +1,7 @@
-image: betlocal:dev
-nodePort: 30080
+image: pitchin:dev
+service: NodePort # or LoadBalancer, for a cluster that has one, such as k3s
+port: 80
+nodePort: 30080 # only used with NodePort
 app: { replicas: 2 }
 worker: { replicas: 1 }
 postgres: { image: "postgres:17-alpine", storage: 5Gi }

@@ -1,0 +1,310 @@
+// Many families in one copy: whatever one family tries, it must not see or change anything of another.
+import assert from 'node:assert/strict'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { after, before, test } from 'node:test'
+import Fastify from 'fastify'
+import pg from 'pg'
+process.env.FAMILIES = 'many' // read when the modules below load
+const { all, familyId, inFamily, lockNumber, one, platform, pool } = await import('../src/db.ts')
+const { addFamily, familyByName } = await import('../src/families.ts')
+const { migrate } = await import('../src/migrate.ts')
+const { addTo, assignChore, listOf, turnChores } = await import('../src/chores.ts')
+const { putInBank, turnBank } = await import('../src/bank.ts')
+const { buyBond, turnBonds } = await import('../src/bonds.ts')
+const { buyFund, turnFund } = await import('../src/fund.ts')
+const { giveBadge, familyBadges, makeBadge } = await import('../src/family-badges.ts')
+const { startJar } = await import('../src/jar.ts')
+const { askForRaise } = await import('../src/raises.ts')
+const { turnInflation } = await import('../src/prices.ts')
+const { addPerson, grant, setFamilyCode } = await import('../src/users.ts')
+const { createQuestion } = await import('../src/questions.ts')
+const routes = await Promise.all([
+  import('../src/routes/signin.ts').then(m => m.signInRoutes),
+  import('../src/routes/reading.ts').then(m => m.readingRoutes),
+  import('../src/routes/trading.ts').then(m => m.tradingRoutes),
+  import('../src/routes/chores.ts').then(m => m.choreRoutes),
+  import('../src/routes/bank.ts').then(m => m.bankRoutes),
+  import('../src/routes/admin.ts').then(m => m.adminRoutes),
+])
+type Family = { id: number; schema: string }
+
+const PORT = 20_000 + (process.pid % 20_000)
+const BASE = `http://127.0.0.1:${PORT}`
+const PASS = 'a long password'
+const MARK = 'Zebra' // in everything the Jones family has, so it stands out wherever it should not be
+const owner = new pg.Client(process.env.DATABASE_URL) // may open every table
+const started: ChildProcess[] = []
+const run = (file: string, env = {}) => {
+  const p = spawn('node', [file], { env: { ...process.env, PORT: String(PORT), ...env }, stdio: 'pipe' })
+  started.push(p)
+  return p
+}
+const until = async (what: string, ok: () => Promise<unknown>) => {
+  for (const end = Date.now() + 20_000; Date.now() < end; await new Promise(r => setTimeout(r, 100)))
+    if (await ok().catch(() => false)) return
+  throw new Error(`timed out waiting for ${what}`)
+}
+async function ask(cookie: string, method: string, path: string, body?: unknown) {
+  const r = await fetch(BASE + path, {
+    method,
+    headers: { cookie, 'x-pitchin': '1', ...(body ? { 'content-type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  })
+  return { status: r.status, text: await r.text(), cookie: (r.headers.getSetCookie()[0] ?? '').split(';')[0] }
+}
+/** Changes when any row in any of the family's tables does. */
+async function fingerprint({ schema }: Family) {
+  const tables = await all(owner, 'select tablename t from pg_tables where schemaname=$1 order by 1', [
+    schema,
+  ])
+  const sums: Record<string, string> = {}
+  for (const { t } of tables)
+    sums[t] = (
+      await one(
+        owner,
+        `select md5(coalesce(string_agg(x::text, '|' order by x::text), '')) m from "${schema}"."${t}" x`,
+      )
+    ).m
+  return sums
+}
+let home: Family, smith: Family, jones: Family
+let smithCode = ''
+let mom = '' // the Smith admin's cookie
+let sam = '' // and a Smith child's
+const jonesIds: Record<string, number> = {}
+
+before(async () => {
+  await owner.connect()
+  await migrate()
+  smithCode = (await addFamily('Smith Home')).code
+  await addFamily('jones-home')
+  ;[home, smith, jones] = (await Promise.all(
+    ['home', 'smith-home', 'jones-home'].map(familyByName),
+  )) as Family[]
+  run('src/server.ts')
+  await until('the app', async () => (await fetch(BASE + '/readyz')).ok)
+})
+after(async () => {
+  for (const p of started) p.kill('SIGKILL')
+  await owner.end()
+  await pool.end()
+})
+
+test('a database used at home becomes the first family, and new ones get their own tables', async () => {
+  assert.equal(home.schema, 'public')
+  assert.deepEqual([smith.schema, jones.schema], [`family_${smith.id}`, `family_${jones.id}`])
+  await assert.rejects(addFamily('smith-home'), /taken/)
+  await assert.rejects(addFamily('x; drop schema public'), /letters, numbers or dashes/)
+  await migrate() // starting again changes nothing
+  assert.equal((await all(platform, 'select 1 from families')).length, 3)
+})
+test('database work without a family fails instead of guessing', async () => {
+  await assert.rejects(pool.query('select 1'), /no family was chosen/)
+  await assert.rejects(pool.connect(), /no family was chosen/)
+  assert.throws(familyId, /no family was chosen/)
+})
+test('the database refuses to open another family, or the list of families', async () => {
+  for (const table of [`${jones.schema}.users`, 'public.users', 'platform.families'])
+    await assert.rejects(
+      inFamily(smith, () => pool.query(`select * from ${table}`)),
+      /permission denied/,
+    )
+  await assert.rejects(
+    inFamily(smith, () => pool.query(`update ${jones.schema}.play_settings set chores=true`)),
+    /permission denied/,
+  )
+})
+test('many at once never mix, even while sharing connections', async () => {
+  const seen = await Promise.all(
+    Array.from({ length: 300 }, (_, i) => {
+      const family = [home, smith, jones][i % 3]
+      return inFamily(family, async () => {
+        const { schema } = await one(pool, 'select current_schema() as schema, pg_sleep(random() / 100)')
+        return schema === family.schema && familyId() === family.id
+      })
+    }),
+  )
+  assert.ok(seen.every(Boolean))
+  assert.notEqual(
+    inFamily(smith, () => lockNumber(7217)),
+    inFamily(jones, () => lockNumber(7217)),
+  )
+})
+test('only the setup code makes the first admin, and only once', async () => {
+  const join = (family: string, name: string, code: string) =>
+    ask('', 'POST', '/api/register', { family, name, password: PASS, code })
+  for (const [family, code] of [
+    ['smith-home', ''],
+    ['smith-home', 'guess'],
+    ['jones-home', smithCode],
+    ['nobody-home', smithCode],
+  ])
+    assert.equal((await join(family, 'Burglar', code)).status, 400)
+  const first = await join(' Smith Home ', 'Mom', smithCode)
+  assert.equal(first.status, 200)
+  mom = first.cookie
+  assert.match((await ask(mom, 'GET', '/api/me')).text, /"role":"admin"/)
+  assert.equal((await join('smith-home', 'Second', smithCode)).status, 400)
+})
+test('the same name can be in two families, and each signs in only to its own', async () => {
+  await inFamily(smith, async () => {
+    await turnChores(pool, true)
+    await addPerson('Sam', PASS, 'member')
+  })
+  await inFamily(jones, async () => {
+    // Jones has more of everything, so many of its ids do not exist in the Smith family.
+    await turnChores(pool, true)
+    for (const part of [turnBank, turnBonds, turnFund, turnInflation]) await part(true)
+    const boss = await addPerson(`${MARK} Boss`, PASS, 'admin')
+    const other = await addPerson(`${MARK} Other`, PASS, 'admin')
+    const kid = await addPerson('Sam', `${PASS} two`, 'member')
+    for (let i = 0; i < 12; i++) await addPerson(`${MARK} Kid ${i}`, PASS, 'member')
+    await grant(pool, kid, 100 * 100_000 * 5, true)
+    for (let i = 0; i < 8; i++) {
+      await addTo(pool, 'chores', `${MARK} chore ${i}`, 20)
+      await addTo(pool, 'rewards', `${MARK} reward ${i}`, 20)
+    }
+    const chore = (await listOf(pool, 'chores')).find(c => c.name === `${MARK} chore 7`)!.id
+    await assignChore(boss, kid, chore)
+    await askForRaise(kid, chore, 60, `${MARK} works very hard`)
+    await startJar(pool, boss, `${MARK} night`, 200)
+    await makeBadge(pool, `${MARK} badge`, `${MARK} was kind`, 5)
+    await giveBadge(boss, (await familyBadges(pool))[0].id, kid)
+    await putInBank(kid, 20)
+    await buyBond(kid, 3, 20)
+    await buyFund(kid, 'steady', 20)
+    await setFamilyCode(pool, true)
+    for (let i = 0; i < 4; i++)
+      jonesIds.question = await createQuestion(boss, {
+        title: `Will the ${MARK} win ${i}?`,
+        category: 'Sports',
+        closesAt: new Date(Date.now() + 36e5),
+        outcomes: [],
+        resolverId: other,
+        reviewerId: boss,
+      })
+  })
+  const login = (family: string, password: string) =>
+    ask('', 'POST', '/api/login', { family, name: 'sam', password })
+  const ours = await login('smith-home', PASS)
+  assert.equal(ours.status, 200)
+  sam = ours.cookie
+  assert.equal((await login('jones-home', `${PASS} two`)).status, 200)
+  const wrong = await login('jones-home', PASS) // right in the Smith family only
+  const nowhere = await login('nobody-home', PASS)
+  assert.deepEqual([wrong.status, wrong.text], [nowhere.status, nowhere.text])
+  assert.equal(wrong.status, 401)
+})
+test('a cookie cannot be pointed at another family', async () => {
+  const token = mom.replace(/^session=\d+\./, '')
+  assert.notEqual(token, mom)
+  for (const id of [jones.id, home.id, 999, 0, `${jones.id}.${smith.id}`, '', -1])
+    assert.equal((await ask(`session=${id}.${token}`, 'GET', '/api/me')).status, 401)
+  assert.equal((await ask(`session=${token}`, 'GET', '/api/me')).status, 401)
+})
+test('no route shows or changes anything of another family', async () => {
+  // The routes list themselves, so a new one is covered without being added here.
+  const found: { method: string; url: string; schema: any }[] = []
+  const list = Fastify()
+  list.addHook('onRoute', r => {
+    for (const method of [r.method].flat())
+      if (method !== 'HEAD') found.push({ method, url: r.url, schema: r.schema })
+  })
+  for (const add of routes) add(list)
+  assert.ok(found.length > 50, `only ${found.length} routes`)
+  found.sort((a, b) => +(a.method === 'DELETE') - +(b.method === 'DELETE')) // last, so there is something to try the rest on
+
+  const value = (key: string, s: any, id: number): unknown => {
+    if (s.enum) return s.enum[id % s.enum.length]
+    const type = [s.type].flat()[0]
+    if (type === 'array') return [value(key, s.items, id)]
+    if (type === 'integer') return Math.min(s.maximum ?? id, Math.max(s.minimum ?? id, id))
+    if (type === 'boolean') return id % 2 === 0
+    if (key === 'closesAt') return new Date(Date.now() + 36e5).toISOString()
+    if (key === 'key') return crypto.randomUUID()
+    return `try ${id} ${'x'.repeat(Math.max(0, (s.minLength ?? 0) - 5))}`.slice(0, s.maxLength ?? 40)
+  }
+  const before = [await fingerprint(jones), await fingerprint(home)]
+  const answers = new Map<string, Set<number>>()
+  for (const { method, url, schema } of found) {
+    if (url === '/api/logout' || url === '/api/register' || url === '/api/login') continue
+    for (const id of url.includes(':') ? [1, 2, 3, 4, 6, 9, 13, 15] : [1, 4, 13])
+      for (const cookie of [mom, sam]) {
+        const body =
+          schema?.body &&
+          Object.fromEntries(Object.entries(schema.body.properties).map(([k, s]) => [k, value(k, s, id)]))
+        const r = await ask(
+          cookie,
+          method,
+          url.replace(/:\w+/g, String(id)),
+          method === 'GET' ? undefined : body,
+        )
+        assert.ok(
+          !r.text.includes(MARK),
+          `${method} ${url} showed another family's data: ${r.text.slice(0, 200)}`,
+        )
+        assert.ok(r.status < 500, `${method} ${url} gave ${r.status}`)
+        answers.set(`${method} ${url}`, (answers.get(`${method} ${url}`) ?? new Set()).add(r.status))
+      }
+  }
+  assert.deepEqual([await fingerprint(jones), await fingerprint(home)], before)
+  // Prove the calls were real: most routes must have done something in the Smith family.
+  const worked = [...answers].filter(([, s]) => s.has(200)).length
+  assert.ok(worked > answers.size / 2, `only ${worked} of ${answers.size} routes ever answered`)
+  console.log(`tried ${answers.size} routes, ${worked} did something in their own family`)
+})
+test('live updates reach only the family they are about', async () => {
+  const inJones = await ask('', 'POST', '/api/login', {
+    family: 'jones-home',
+    name: 'Sam',
+    password: `${PASS} two`,
+  })
+  const sent: string[] = [] // every update the app sends, and for which family
+  owner.on('notification', n => sent.push(n.payload!))
+  await owner.query('listen changed')
+  // Updates wait a moment before they are sent, so let those of the test before this one go out first.
+  for (let seen = -1; seen !== sent.length; await new Promise(r => setTimeout(r, 600))) seen = sent.length
+  sent.length = 0
+  const heard: Record<string, string> = { smith: '', jones: '' }
+  const stop = new AbortController()
+  for (const [who, cookie] of [
+    ['smith', mom],
+    ['jones', inJones.cookie],
+  ])
+    void fetch(BASE + '/api/stream', { headers: { cookie }, signal: stop.signal })
+      .then(async r => {
+        for await (const part of r.body as any) heard[who] += Buffer.from(part).toString()
+      })
+      .catch(() => {})
+  await until('both pages', async () => heard.smith && heard.jones)
+  const moved = await ask(inJones.cookie, 'POST', '/api/bank/in', { minutes: 1 })
+  assert.equal(moved.status, 200)
+  await until('the update', async () => heard.jones.includes('data: 0'))
+  await new Promise(r => setTimeout(r, 500))
+  stop.abort()
+  assert.deepEqual(sent, [`${jones.id}:0`])
+  assert.ok(!heard.smith.includes('data:'), heard.smith)
+})
+test('the worker looks after every family, and one with a problem does not hold up the rest', async () => {
+  await owner.query(`alter table ${jones.schema}.trades rename to broken_trades`)
+  await owner.query(`alter table ${jones.schema}.play_settings rename to broken_settings`)
+  for (const f of [home, smith])
+    await owner.query(
+      `update "${f.schema}".play_settings set chores=true, inflation=true, inflation_rate=10, price_level=1, prices_rise_at=now()`,
+    )
+  const level = async (f: Family) =>
+    (await one(owner, `select price_level from "${f.schema}".play_settings`)).price_level as number
+  const worker = run('src/worker.ts')
+  let errors = ''
+  worker.stderr!.on('data', d => (errors += d))
+  await until('prices to rise', async () => (await level(home)) > 1 && (await level(smith)) > 1)
+  assert.match(errors, new RegExp(`worker error in family ${jones.id}`))
+  assert.doesNotMatch(errors, new RegExp(`in family (${home.id}|${smith.id})\\b`))
+})
+test('the home version refuses to start on a database that holds many families', async () => {
+  const p = run('src/migrate.ts', { FAMILIES: '' })
+  let errors = ''
+  p.stderr!.on('data', d => (errors += d))
+  assert.equal(await new Promise(r => p.on('exit', r)), 1)
+  assert.match(errors, /holds many families/)
+})

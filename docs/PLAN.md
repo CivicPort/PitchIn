@@ -1,6 +1,6 @@
-# BetLocal plan
+# Pitch In plan
 
-BetLocal is a prediction market. People buy and sell shares in what will happen.
+Pitch In is a prediction market. People buy and sell shares in what will happen.
 A winning share pays $1.00 and a losing share pays nothing. The house earns a small fee on trades.
 
 **Status:** version 1 is built and runs in a local cluster. See [the README](../README.md) to use it.
@@ -20,7 +20,7 @@ Where this plan and the code differ, the table below is right.
 | Jobs table | Left out. The worker reads what is due from the markets themselves. |
 | Creator can delete an untraded market | Not built |
 | Port 8080 | Port 8090 |
-| Cash only | An admin switch replaces cash with minutes earned by doing chores, for new markets |
+| Cash only | An admin switch replaces cash with minutes earned by doing chores, for new markets. Minutes also buy rewards and fill a shared family jar. Betting can be ended for good, leaving the chores |
 
 Load test on December 29, 2026, on one Mac with everything in the local cluster: 200 people connected,
 200 orders a second for 25 seconds, 50 a second in one market. All 5,000 orders were accepted. 95% were
@@ -29,7 +29,7 @@ answered within 6 ms and the slowest took about 45 ms. The ledger balanced after
 
 ## What we match, and what we do not
 
-| Polymarket | BetLocal |
+| Polymarket | Pitch In |
 | --- | --- |
 | Yes and No shares that pay $1 or $0 | Same |
 | Order book, where users trade with each other | Same |
@@ -84,7 +84,7 @@ Their prices can add up to a little more or less than 100%.
 | Geopolitics | 0 | none |
 
 These rates were read from [Polymarket's fee page](https://docs.polymarket.com/trading/fees) on
-December 29, 2026. They are settings in BetLocal and will not follow later changes automatically.
+December 29, 2026. They are settings in Pitch In and will not follow later changes automatically.
 
 - The taker pays: the person whose order fills straight away against a waiting order.
 - The maker, whose order was waiting, pays nothing and receives 15% of the fee. The flat 15% is our

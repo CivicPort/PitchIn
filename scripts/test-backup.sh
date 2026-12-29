@@ -1,8 +1,8 @@
 #!/bin/sh
 # Proves that a backup restores, using the temporary test copy. Start it first with test-up.
 set -eu
-cd "$(dirname "$0")/.."; export NS=betlocal-test
-q() { kubectl --context kind-betlocal -n "$NS" exec postgres-0 -- psql -U betlocal -Atc "$1"; }
+cd "$(dirname "$0")/.."; export NS=pitchin-test
+q() { kubectl --context kind-pitchin -n "$NS" exec postgres-0 -- psql -U pitchin -Atc "$1"; }
 sums="select (select count(*) from users), (select sum(balance) from accounts), (select count(*) from trades), (select count(*) from entries)"
 mark="after backup $$ $(date +%s)"; before=$(q "$sums"); sh scripts/cluster.sh backup; f=$(ls -t backups/*.dump | head -1)
 q "insert into audits (problems) values ('[\"$mark\"]')" >/dev/null

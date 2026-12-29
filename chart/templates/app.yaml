@@ -8,14 +8,14 @@ spec:
   template:
     metadata: { labels: { app: app, database: "yes" } }
     spec:
-      {{- include "betlocal.pod" . | nindent 6 }}
+      {{- include "pitchin.pod" . | nindent 6 }}
       initContainers:
         - name: migrate
           command: [node, src/migrate.ts]
-          {{- include "betlocal.container" . | nindent 10 }}
+          {{- include "pitchin.container" . | nindent 10 }}
       containers:
         - name: app
-          {{- include "betlocal.container" . | nindent 10 }}
+          {{- include "pitchin.container" . | nindent 10 }}
           ports: [{ containerPort: 3000 }]
           readinessProbe: { httpGet: { path: /readyz, port: 3000 }, periodSeconds: 3, timeoutSeconds: 3 }
           livenessProbe: { httpGet: { path: /healthz, port: 3000 }, periodSeconds: 10, timeoutSeconds: 5, failureThreshold: 4 }
@@ -26,9 +26,9 @@ apiVersion: v1
 kind: Service
 metadata: { name: app }
 spec:
-  type: NodePort
+  type: {{ .Values.service }}
   selector: { app: app }
-  ports: [{ port: 80, targetPort: 3000, nodePort: {{ .Values.nodePort }} }]
+  ports: [{ port: {{ .Values.port }}, targetPort: 3000{{ if eq .Values.service "NodePort" }}, nodePort: {{ .Values.nodePort }}{{ end }} }]
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget

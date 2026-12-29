@@ -1,0 +1,38 @@
+# The simple version: the same app as the Kubernetes one, on one computer. Start it with: make simple-up
+# scripts/simple.sh writes simple.env, which holds the passwords and settings.
+name: ${PROJECT:-pitchin-simple}
+x-app: &app
+  image: ${IMAGE:-pitchin:simple}
+  build: .
+  env_file: ["${ENV_FILE:-simple.env}"]
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: [/tmp]
+  logging: &logs { options: { max-size: 5m } } # keeps logs from filling a small disk
+services:
+  app:
+    <<: *app
+    command: [sh, -c, "node src/migrate.ts && exec node src/server.ts"]
+    ports: ["${LISTEN:-127.0.0.1}:${WEB_PORT:-8090}:3000"]
+    depends_on: { postgres: { condition: service_healthy } }
+    healthcheck: { test: [CMD, wget, -qO, /dev/null, "http://127.0.0.1:3000/readyz"], interval: 5s, timeout: 4s, retries: 12, start_period: 60s }
+  worker:
+    <<: *app
+    command: [node, src/worker.ts]
+    depends_on: { app: { condition: service_healthy } } # the app has updated the database by then
+    healthcheck: { test: [CMD, sh, -c, "test $$(( $$(date +%s) - $$(stat -c %Y /tmp/pitchin-worker) )) -lt 60"], interval: 5s, start_period: 30s }
+  postgres: # publishes no port, so only the app and worker can reach it
+    image: postgres:17-alpine
+    user: postgres
+    command: [-c, shared_buffers=64MB, -c, max_connections=50] # sized for a small computer such as a Raspberry Pi
+    environment: { POSTGRES_USER: pitchin, POSTGRES_DB: pitchin, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Start with make simple-up}" }
+    volumes: ["data:/var/lib/postgresql/data"]
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 60s
+    logging: *logs
+    healthcheck: { test: [CMD, pg_isready, -U, pitchin, -h, 127.0.0.1], interval: 3s, retries: 20, start_period: 60s }
+volumes: { data: {} }
