@@ -176,6 +176,15 @@ export function useAction() {
   return { busy, error, setError, run }
 }
 
+/** The family in a link like /?family=smith-home. Anything that could not be a family name is left out. */
+export const linkedFamily = () => {
+  const name = new URLSearchParams(location.search).get('family')?.trim().toLowerCase() ?? ''
+  return /^[a-z0-9-]{3,30}$/.test(name) ? name : ''
+}
+/** Once it is used, so it does not come back over a family picked later. */
+export const forgetLinkedFamily = () => {
+  if (location.search) history.replaceState(null, '', location.pathname + location.hash)
+}
 /** The family this device last signed in to, so nobody types it twice. Empty at home. */
 export const savedFamily = () => {
   try {

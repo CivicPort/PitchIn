@@ -1,8 +1,8 @@
 import { Fragment, useState } from 'react'
 import { AddPerson } from './add-person.tsx'
 import { Avatar } from './avatar.tsx'
-import { FamilyCode } from './family.tsx'
-import { amt, api, dollars, useAction, usd } from './lib.ts'
+import { FamilyCode, FamilyLink, ShareLink } from './family.tsx'
+import { amt, api, dollars, useAction, useData, usd } from './lib.ts'
 import { Err, Field, Seg } from './parts.tsx'
 import { KidPassword } from './reset.tsx'
 
@@ -110,6 +110,7 @@ export function HousePeople({ me, data, reload }: { me: any; data: any; reload: 
           <FamilyCode />
           <Invite off={off} />
         </div>
+        <FamilyLink />
       </section>
     </>
   )
@@ -182,6 +183,7 @@ function Invite({ off }: { off: boolean }) {
   const action = useAction()
   const [credit, setCredit] = useState('100')
   const [code, setCode] = useState('')
+  const { data } = useData('/admin/family-code') // only for the family's name
   return (
     <form
       className="card panel"
@@ -211,6 +213,7 @@ function Invite({ off }: { off: boolean }) {
           <small className="mute">Shown once. Works for one person, for 7 days.</small>
         </p>
       )}
+      {code && <ShareLink family={data?.family} code={code} />}
     </form>
   )
 }

@@ -17,7 +17,9 @@ export function HouseChores({
 }) {
   return (
     <>
-      {show && <HandOut chores={data.chores} free={data.free} todo={data.todo} reload={reload} />}
+      {show && (
+        <HandOut chores={data.chores} free={data.free} todo={data.todo} daily={data.daily} reload={reload} />
+      )}
       {(show || data.jar) && <AdminJar jar={data.jar} reload={reload} />}
       {show && (
         <>

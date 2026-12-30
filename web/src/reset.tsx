@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, savedFamily, useAction } from './lib.ts'
+import { api, useAction } from './lib.ts'
 import { Err, Field } from './parts.tsx'
 
 /** From the sign-in page. Kids are told to ask a parent, because they never give an email address. */
-export function Forgot({ mail, back }: { mail: boolean; back: () => void }) {
+export function Forgot({ mail, family, back }: { mail: boolean; family: string; back: () => void }) {
   const action = useAction()
   const [sent, setSent] = useState(false)
   const [who, setWho] = useState('')
@@ -54,7 +54,7 @@ export function Forgot({ mail, back }: { mail: boolean; back: () => void }) {
                 <input
                   name="family"
                   maxLength={40}
-                  defaultValue={savedFamily()}
+                  defaultValue={family}
                   autoComplete="organization"
                   autoCapitalize="none"
                   spellCheck={false}

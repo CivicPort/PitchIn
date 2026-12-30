@@ -11,13 +11,14 @@ export const familyBadges = (db: Db) =>
 export const givenLately = (db: Db) =>
   all(
     db,
-    `select g.id, u.name person, g.name, g.minutes, g.created_at from badges_given g
+    `select g.id, u.name person, g.name, g.minutes, g.message, g.created_at from badges_given g
       join users u on u.id=g.user_id order by g.id desc limit 20`,
   )
 export const myFamilyBadges = (db: Db, user: number) =>
   all(
     db,
-    'select id, name, about, minutes, badge_id, created_at from badges_given where user_id=$1 order by id desc limit 50',
+    `select g.id, g.name, g.about, g.minutes, g.badge_id, g.created_at, g.message, p.name as giver from badges_given g
+      join users p on p.id=g.given_by where g.user_id=$1 order by g.id desc limit 1000`,
     [user],
   )
 
@@ -37,7 +38,7 @@ export const removeBadge = (db: Db, id: number) =>
   db.query('update family_badges set active=false where id=$1', [id])
 
 /** The same badge can be given again another time, but not twice by a double tap. */
-export const giveBadge = (admin: number, badgeId: number, user: number) =>
+export const giveBadge = (admin: number, badgeId: number, user: number, message = '') =>
   tx(async db => {
     const person = await one(db, 'select id from users where id=$1 and not is_bot for no key update', [user])
     if (!person) throw new Oops('Person not found.', 404)
@@ -57,9 +58,9 @@ export const giveBadge = (admin: number, badgeId: number, user: number) =>
     )
       throw new Oops('They just got this badge. Wait a minute to give it again.', 409)
     await db.query(
-      `insert into badges_given (user_id, badge_id, name, about, minutes, given_by, created_at)
-        values ($1,$2,$3,$4,$5,$6,clock_timestamp())`,
-      [user, badgeId, badge.name, badge.about, badge.minutes, admin],
+      `insert into badges_given (user_id, badge_id, name, about, minutes, given_by, message, created_at)
+        values ($1,$2,$3,$4,$5,$6,$7,clock_timestamp())`,
+      [user, badgeId, badge.name, badge.about, badge.minutes, admin, tidy(message)],
     )
     if (badge.minutes) await issue(db, 'badge', user, badge.minutes * USD, true)
   })

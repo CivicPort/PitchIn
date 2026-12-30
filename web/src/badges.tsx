@@ -38,27 +38,49 @@ export function Medal({ text, color, got }: { text: string | number; color: stri
     </svg>
   )
 }
-/** Badges parents made and gave. The same one given more than once is shown once, with how often. */
+/** Badges parents made and gave. The same one given more than once is shown once, with how often. The newest messages go below. */
 function FromParents({ given }: { given: any[] }) {
   const kinds = [...new Map(given.map(b => [b.badge_id, b])).keys()].map(id =>
     given.filter(b => b.badge_id === id),
   )
+  const notes = given.filter(b => b.message)
   return (
-    <ul className="badges">
-      {kinds.map(([b, ...more]) => (
-        <li key={b.badge_id} className="got">
-          <Medal text="★" color={tint[b.badge_id % tint.length]} got />
-          <span>
-            {b.name}
-            {more.length > 0 && ` ×${more.length + 1}`}
-            <small>
-              {b.about}
-              {b.minutes > 0 && `${b.about ? ', ' : ''}+${mins(b.minutes)}`}
-            </small>
-          </span>
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="badges">
+        {kinds.map(([b, ...more]) => (
+          <li key={b.badge_id} className="got">
+            <span className="medalbox">
+              <Medal text="★" color={tint[b.badge_id % tint.length]} got />
+              {more.length > 0 && (
+                <b className="times" aria-hidden="true">
+                  {more.length + 1}
+                </b>
+              )}
+            </span>
+            <span>
+              {b.name}
+              {more.length > 0 && <span className="sr">, {more.length + 1} times</span>}
+              <small>
+                {b.about}
+                {b.minutes > 0 && `${b.about ? ', ' : ''}+${mins(b.minutes)}`}
+              </small>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {notes.length > 0 && (
+        <div className="notes">
+          {notes.slice(0, 5).map(b => (
+            <blockquote key={b.id}>
+              “{b.message}”
+              <small>
+                {b.giver}, for {b.name}
+              </small>
+            </blockquote>
+          ))}
+        </div>
+      )}
+    </>
   )
 }
 function Shelf({ badges, have }: { badges: Badge[]; have: Badge[] }) {

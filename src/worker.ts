@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import { payMonthlyGrowth } from './bank.ts'
 import { payEndedBonds } from './bonds.ts'
 import { config } from './config.ts'
+import { handOutDaily } from './daily.ts'
 import { familyId, inFamily, lockNumber, one, pool, type Family } from './db.ts'
 import { allFamilies } from './families.ts'
 import { followMarket, moveFund } from './fund.ts'
@@ -25,7 +26,15 @@ async function work() {
   const markets = [...(await tick(pool)), ...(await stopBetting(pool)), ...(await runStarters())]
   changed(...markets)
   let busy = markets.length > 0
-  for (const pay of [raisePrices, growLoans, payMonthlyGrowth, payEndedBonds, moveFund, followMarket])
+  for (const pay of [
+    raisePrices,
+    growLoans,
+    payMonthlyGrowth,
+    payEndedBonds,
+    moveFund,
+    followMarket,
+    handOutDaily,
+  ])
     if (await pay()) {
       changed(0)
       busy = true

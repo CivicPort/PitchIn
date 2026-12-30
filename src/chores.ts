@@ -250,8 +250,8 @@ async function finish(db: Db, user: number, id: number) {
 }
 export const completeChore = (user: number, id: number) => finish(pool, user, id)
 
-const assignLock = (db: Db) => db.query('select pg_advisory_xact_lock($1)', [lockNumber(7219)]) // so two admins cannot give the same chore out twice
-const give = (db: Db, admin: number, user: number, chore: { name: string; minutes: number }) =>
+export const assignLock = (db: Db) => db.query('select pg_advisory_xact_lock($1)', [lockNumber(7219)]) // so two admins cannot give the same chore out twice
+export const give = (db: Db, admin: number, user: number, chore: { name: string; minutes: number }) =>
   db.query(
     `insert into chore_done (user_id, name, minutes, status, assigned_by) values ($1,$2,$3,'assigned',$4)`,
     [user, chore.name, chore.minutes, admin],

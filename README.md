@@ -51,9 +51,10 @@ In **Family**, turn on **Minutes instead of money**. New bets are then made in m
 - A bet someone else opens waits for a parent to approve it, because winners are paid with new minutes.
 - Minutes can be spent on rewards, such as skipping a chore. The admin sets both lists in **Chores**. An admin taps **Redeemed** once a reward is given. Rewards ticked **Automatic** are redeemed right away.
 - An admin can give a chore to someone in **Chores**, or tick some chores and people and press **Randomize**, which deals them out so everyone gets about the same minutes. It shows on their **Chores** page with a **Complete** button. If the admin picks **Not done**, it goes back on their list.
+- **Hand out chores automatically** does that without the admin, just after midnight. Each chore goes out every day, on one day of the week, or never. It goes to the same person every time, to someone at random, or to everyone. One that is not done stays on their list, and they do not get a second one.
 - The family jar is a shared goal, such as pizza night. An admin starts it in **Chores** and people put minutes in. Cancelling it gives everyone their minutes back.
 - Doing chores on days in a row builds a streak and earns badges, and so does doing 1, 10, 25, 50 or 100 chores. A badge is kept even when the streak ends. These badges are not worth any minutes.
-- Parents can also make their own badges in **Chores**, with bonus minutes if they like, and give them to a child.
+- Parents can also make their own badges in **Chores**, with bonus minutes if they like, and give them to a child with a message.
 - Each chore counts once a day for each person. The chore list can allow more, up to 10. A chore an admin does not accept is not counted.
 - **Bet limits** are only for bets. They never stop anyone from doing chores, getting rewards or using the Bank.
 
@@ -125,7 +126,7 @@ A parent can also **change someone's minutes** from the kid's page or **Family**
 
 ## Many families in one copy
 
-This is off by default, and the home version does not need it. Turned on with `FAMILIES=many make up`, one copy holds many families. Each has its own tables. Parents sign up and log in with an email address, and kids only ever have a name. People type their family's name once, when they join. The super admin manages them at `/platform`, which shows each family's name, email, sign-up date and license, and the parents' names and email addresses. It never shows kids, how many people a family has, or what is inside. A new family gets a 60-day trial. Parents see a notice in its last 7 days, and after it the family is paused with its data kept. The notice shows the contact address set under **Settings** at `/platform`. A family name that is taken gets three free ones suggested. To make a super admin, or to reset their password, run the last command below and use the code on that page within an hour. Commands for the server:
+This is off by default, and the home version does not need it. Turned on with `FAMILIES=many make up`, one copy holds many families. Each has its own tables. Parents sign up and log in with an email address, and kids only ever have a name. People type their family's name once, when they join, or never if they open the family's link, like `/?family=smith-home`. Parents can copy it from **Family**. The super admin manages them at `/platform`, which shows each family's name, email, sign-up date and license, and the parents' names and email addresses. It never shows kids, how many people a family has, or what is inside. A new family gets a 60-day trial. Parents see a notice in its last 7 days, and after it the family is paused with its data kept. The notice shows the contact address set under **Settings** at `/platform`. A family name that is taken gets three free ones suggested. To make a super admin, or to reset their password, run the last command below and use the code on that page within an hour. Commands for the server:
 
 ```sh
 node src/families.ts add smith-home   # prints a setup code for the family's first admin
@@ -238,6 +239,7 @@ flowchart TB
 | `src/matching.ts` | Placing, matching and cancelling orders |
 | `src/questions.ts` | Creating, closing, settling and voiding markets |
 | `src/chores.ts` | Playing for chores: who owes what, and confirming it |
+| `src/daily.ts` | Handing out chores every day or once a week without a parent |
 | `src/bank.ts`, `src/bonds.ts`, `src/fund.ts` | The Bank: savings, bonds and the three funds |
 | `src/loans.ts` | Borrowing for a reward, interest and paying it back |
 | `src/raises.ts` | Asking for a chore to pay more |

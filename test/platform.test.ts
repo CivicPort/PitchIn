@@ -410,6 +410,10 @@ test('parents can start a family only while sign-ups are open', async () => {
 
   // A second parent joins with the family code and their own address. Until they are made an admin they get nothing more.
   const { code } = JSON.parse((await ask(dad.cookie, 'PUT', '/api/admin/family-code', { on: true })).text)
+  assert.equal(
+    JSON.parse((await ask(dad.cookie, 'GET', '/api/admin/family-code')).text).family,
+    'new-home', // for the link that fills it in
+  )
   const join = (name: string, email: string, typed = code) =>
     ask('', 'POST', '/api/register', { family: 'new-home', code: typed, name, email, password: PASS })
   assert.equal((await join('Mum', 'parent@example.com')).status, 409)

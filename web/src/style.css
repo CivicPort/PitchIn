@@ -1122,6 +1122,25 @@ select.big {
   color: var(--ink);
   font-weight: 600;
 }
+.medalbox {
+  position: relative;
+  display: grid;
+}
+/* How often they got the same badge. */
+.times {
+  position: absolute;
+  top: -5px;
+  right: -9px;
+  min-width: 26px;
+  padding: 0 6px;
+  border: 2px solid #fff;
+  border-radius: 13px;
+  background: #0e3140;
+  color: #fff;
+  font-size: 13px;
+  line-height: 22px;
+  text-align: center;
+}
 .medal {
   width: 60px;
   height: 75px;
@@ -1811,13 +1830,36 @@ blockquote {
 /* How often a chore counts, next to its name in House. */
 .line select.perday {
   flex: none;
-  width: 122px;
+  width: auto; /* grows with its text, in any font */
+  min-width: 128px;
   white-space: nowrap;
   min-height: 44px;
   margin: 0 0 0 auto;
   padding: 6px 34px 6px 12px;
   background-position: right 11px center;
   font-size: 0.875rem;
+}
+/* When a chore goes out and who gets it. On a phone they go under its name. */
+.auto-chore select.perday {
+  margin: 0;
+  min-width: 156px;
+}
+.auto-chore > span {
+  flex: 1;
+}
+@media (max-width: 560px) {
+  .line.auto-chore {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .auto-chore > span {
+    grid-column: 1 / -1;
+  }
+  .auto-chore select.perday {
+    width: 100%;
+    min-width: 0;
+  }
 }
 /* One of the badges parents made, in House. */
 .ownbadge {
@@ -2184,7 +2226,39 @@ main > .late {
   overflow-y: auto;
   border: 3px solid var(--held);
 }
-.cheer-acts {
+.cheer h2 span {
+  margin-right: 8px;
+}
+.share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  overflow-wrap: anywhere;
+}
+.yay span {
+  display: block;
+  margin-top: 4px;
+  font-size: 16px;
+  font-weight: 500;
+}
+.notes {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0;
+}
+.notes blockquote {
+  margin: 0;
+  padding: 4px 0 4px 14px;
+  border-left: 4px solid var(--held);
+  overflow-wrap: anywhere;
+}
+.notes small {
+  display: block;
+  color: var(--mute);
+}
+.cheer-acts,
+.daily-ways {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;

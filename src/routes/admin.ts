@@ -1,5 +1,6 @@
 // The House page: people, invites, cash, starter traders and the ledger check.
 import { type FastifyInstance } from 'fastify'
+import { config } from '../config.ts'
 import { all, one, Oops, pool } from '../db.ts'
 import { audit, ledgerPage } from '../ledger.ts'
 import * as kids from '../kids.ts'
@@ -74,8 +75,9 @@ export function adminRoutes(app: FastifyInstance) {
       db.release()
     }
   })
-  app.get('/api/admin/family-code', { preHandler: admin }, async () => ({
+  app.get('/api/admin/family-code', { preHandler: admin }, async request => ({
     code: await users.familyCode(pool),
+    family: config.manyFamilies ? request.family.name : null, // for the link that fills it in
   }))
   app.put(
     '/api/admin/family-code',

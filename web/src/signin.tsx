@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { api, savedFamily, useAction } from './lib.ts'
+import { api, forgetLinkedFamily, linkedFamily, savedFamily, useAction } from './lib.ts'
 import { Err, Field, Seg } from './parts.tsx'
 import { Forgot } from './reset.tsx'
 
@@ -19,7 +19,7 @@ export function SignIn({ done }: { done: () => void }) {
   const [starting, setStarting] = useState(false)
   const [mail, setMail] = useState(false) // true when this copy can send email
   const [forgot, setForgot] = useState(false)
-  const [saved, setSaved] = useState(savedFamily)
+  const [saved, setSaved] = useState(() => linkedFamily() || savedFamily())
   const [who, setWho] = useState<'' | 'kid' | 'parent'>('') // asked when joining, as only parents give an email
   const [ask, setAsk] = useState(false) // for the family name, which is mostly worked out from the person's name
   const [free, setFree] = useState<string[]>([]) // names nobody has, when the one they typed is taken
@@ -55,11 +55,12 @@ export function SignIn({ done }: { done: () => void }) {
         throw error
       }
       if (many) rememberFamily(made.family ?? form.family)
+      forgetLinkedFamily()
       done()
     })
   }
   if (setup === undefined) return null
-  if (forgot) return <Forgot mail={mail} back={() => setForgot(false)} />
+  if (forgot) return <Forgot mail={mail} family={saved} back={() => setForgot(false)} />
   return (
     <main className="signin">
       <span className="logo">Pitch In</span>
@@ -182,7 +183,11 @@ export function SignIn({ done }: { done: () => void }) {
               <p className="mute">
                 <input type="hidden" name="family" value={saved} />
                 Family: <b>{saved}</b>{' '}
-                <button type="button" className="link" onClick={() => (setSaved(''), setAsk(true))}>
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => (setSaved(''), setAsk(true), forgetLinkedFamily())}
+                >
                   Not yours?
                 </button>
               </p>

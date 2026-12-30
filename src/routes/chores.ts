@@ -1,6 +1,7 @@
 // Chores, rewards, the family jar and the betting switch. changed(0) names no market: it only tells open pages to refresh.
 import { type FastifyInstance } from 'fastify'
 import * as chores from '../chores.ts'
+import { dailyPlan, planDaily, type Plan } from '../daily.ts'
 import { pool } from '../db.ts'
 import * as badges from '../family-badges.ts'
 import * as jar from '../jar.ts'
@@ -70,6 +71,7 @@ export function choreRoutes(app: FastifyInstance) {
   })
   app.get('/api/admin/chores', { preHandler: admin }, async () => ({
     ...(await chores.adminChores(pool)),
+    daily: await dailyPlan(pool),
     raises: await raises.waitingRaises(pool),
     loans: await familyLoans(pool),
     badges: await badges.familyBadges(pool),
@@ -172,6 +174,37 @@ export function choreRoutes(app: FastifyInstance) {
       return { given }
     },
   )
+  app.put(
+    '/api/admin/daily',
+    {
+      preHandler: admin,
+      schema: body({
+        on: { type: 'boolean' },
+        tz: str(60),
+        people: { type: 'array', items: int(), maxItems: 200 },
+        chores: {
+          type: 'array',
+          maxItems: 500,
+          items: {
+            type: 'object',
+            required: ['id', 'who'],
+            additionalProperties: false,
+            properties: {
+              id: int(),
+              who: { enum: ['no', 'mix', 'all', 'one'] },
+              user: int(),
+              day: int(0, 6),
+            },
+          },
+        },
+      }),
+    },
+    async request => {
+      const given = await planDaily(request.user.id, input<Plan>(request))
+      changed(0)
+      return { given }
+    },
+  )
   app.delete('/api/admin/assigned/:id', { preHandler: admin, schema: params }, async request => {
     await chores.unassignChore(pool, id(request))
     changed(0)
@@ -232,9 +265,13 @@ export function choreRoutes(app: FastifyInstance) {
   })
   app.post(
     '/api/admin/badges/:id/give',
-    { preHandler: admin, schema: { ...params, ...body({ userId: int() }) } },
+    {
+      preHandler: admin,
+      schema: { ...params, ...body({ userId: int(), message: str(200, 0) }, ['message']) },
+    },
     async request => {
-      await badges.giveBadge(request.user.id, id(request), input<any>(request).userId)
+      const { userId, message } = input<any>(request)
+      await badges.giveBadge(request.user.id, id(request), userId, message)
       changed(0)
       return { ok: true }
     },

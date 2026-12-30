@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Daily } from './daily.tsx'
 import { api, useAction, useData, mins } from './lib.ts'
 import { Err, Field } from './parts.tsx'
 
@@ -42,8 +43,10 @@ export function HandOut({
   chores,
   free,
   todo,
+  daily,
   reload,
 }: {
+  daily: any
   chores: any[]
   free: number[]
   todo: any[]
@@ -68,6 +71,7 @@ export function HandOut({
     <section>
       <h2>Hand out chores</h2>
       <div className="handout">
+        <Daily plan={daily} chores={chores} people={people} reload={reload} />
         <form
           className="card panel"
           noValidate

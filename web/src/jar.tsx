@@ -141,6 +141,7 @@ export function Party({
     ...given.map(b => `${b.name.replaceAll(',', ' ')}#${b.id}`).reverse(),
   ].join()
   const [why, setWhy] = useState('')
+  const [note, setNote] = useState('')
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const full = jar?.status === 'full' ? jar.id : 0
   useEffect(() => {
@@ -159,15 +160,22 @@ export function Party({
     const badge = newBadge(user, badges)
     if (!chore && !jarFull && !badge) return
     setWhy(jarFull ? 'The family jar is full!' : badge ? `New badge: ${badge}!` : 'Your chore was confirmed!')
+    // What a parent wrote stays up long enough to read. It is also kept with the badge.
+    const message =
+      (!jarFull && badge && given.find(b => b.name.replaceAll(',', ' ') === badge)?.message) || ''
+    setNote(message)
     clearTimeout(timer.current)
-    timer.current = setTimeout(() => setWhy(''), 5000)
+    timer.current = setTimeout(() => setWhy(''), message ? 20_000 : 5000)
   }, [user, confirmed, full, badges])
   useEffect(() => () => clearTimeout(timer.current), [])
   return (
     <div role="status">
       {why && (
         <>
-          <p className="yay">{why}</p>
+          <p className="yay">
+            {why}
+            {note && <span>“{note}”</span>}
+          </p>
           <div className="confetti" aria-hidden="true">
             {Array.from({ length: 60 }, (_, i) => (
               <i

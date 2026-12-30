@@ -30,12 +30,20 @@ test('a parent makes a badge and gives it, with its bonus minutes once', async (
   const taps = await Promise.allSettled([1, 2, 3].map(() => giveBadge(mom, heart.id, kid)))
   assert.equal(taps.filter(t => t.status === 'fulfilled').length, 1)
   assert.equal(await minutes(kid), 15)
-  await giveBadge(mom, show.id, kid)
+  await giveBadge(mom, show.id, kid, '  So   proud of you! ')
   assert.equal(await minutes(kid), 15)
   assert.deepEqual(
     (await myFamilyBadges(pool, kid)).map(b => b.name),
     ['Just for show', 'Kind Heart'],
   )
+  assert.deepEqual(
+    (await myFamilyBadges(pool, kid)).map(b => [b.message, b.giver]),
+    [
+      ['So proud of you!', 'Mom'],
+      ['', 'Mom'],
+    ],
+  )
+  assert.equal((await givenLately(pool))[0].message, 'So proud of you!')
   assert.equal((await myFamilyBadges(pool, other)).length, 0)
   const paid = await all(
     pool,
@@ -58,5 +66,12 @@ test('a parent makes a badge and gives it, with its bonus minutes once', async (
   assert.equal((await myFamilyBadges(pool, kid)).length, 3) // they keep what they have
   assert.equal((await givenLately(pool)).length, 4)
   await assert.rejects(giveBadge(mom, show.id, 999_999), /Person not found/)
+  // A badge given again and again is counted in full.
+  await pool.query(
+    `insert into badges_given (user_id, badge_id, name, about, minutes, given_by)
+      select $1, $2, 'Just for show', '', 0, $3 from generate_series(1, 60)`,
+    [other, show.id, mom],
+  )
+  assert.equal((await myFamilyBadges(pool, other)).length, 60)
   await clean()
 })

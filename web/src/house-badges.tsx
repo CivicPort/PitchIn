@@ -22,6 +22,7 @@ export function HouseBadges({
   const [minutes, setMinutes] = useState('0')
   const [badge, setBadge] = useState('')
   const [who, setWho] = useState('')
+  const [note, setNote] = useState('')
   const [msg, setMsg] = useState('')
   return (
     <Fold
@@ -109,11 +110,12 @@ export function HouseBadges({
               setMsg('')
               void giving.run(async () => {
                 if (!badge || !who) throw new Error('Choose a badge and a person.')
-                await api(`/admin/badges/${badge}/give`, { userId: +who })
+                await api(`/admin/badges/${badge}/give`, { userId: +who, message: note.trim() })
                 setMsg(
                   `${people?.find(p => String(p.id) === who)?.name} got ${badges.find(b => String(b.id) === badge)?.name}.`,
                 )
                 setWho('')
+                setNote('')
                 await reload()
               })
             }}
@@ -142,6 +144,15 @@ export function HouseBadges({
                     ))}
                   </select>
                 </Field>
+                <Field label="Your message" hint="They see it with the badge. You can leave it empty.">
+                  <textarea
+                    rows={2}
+                    maxLength={200}
+                    value={note}
+                    placeholder="I saw how patient you were today. I'm proud of you!"
+                    onChange={e => setNote(e.target.value)}
+                  />
+                </Field>
                 <Err>{giving.error}</Err>
                 <button className="b" disabled={giving.busy}>
                   Give badge
@@ -160,6 +171,7 @@ export function HouseBadges({
                   <div className="line flat" key={g.id}>
                     <span>
                       {g.person}: {g.name}
+                      {g.message && <small>“{g.message}”</small>}
                       <small>{when(g.created_at)}</small>
                     </span>
                     {g.minutes > 0 && <span className="end">+{mins(g.minutes)}</span>}
