@@ -1861,6 +1861,50 @@ blockquote {
     min-width: 0;
   }
 }
+/* Several days or people for one chore, under its line. */
+.line.auto-chore {
+  flex-wrap: wrap;
+}
+.toggles {
+  flex: 0 0 100%;
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.toggles button {
+  min-width: 52px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 2px solid #7f979d;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.toggles button[aria-pressed='true'] {
+  background: #0e3140;
+  border-color: #0e3140;
+  color: #fff;
+}
+@media (max-width: 560px) {
+  .toggles {
+    justify-content: flex-start;
+  }
+  .toggles.week {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+  }
+  .toggles.week button {
+    min-width: 0;
+    padding: 6px 0;
+  }
+}
 /* One of the badges parents made, in House. */
 .ownbadge {
   display: flex;

@@ -51,7 +51,7 @@ In **Family**, turn on **Minutes instead of money**. New bets are then made in m
 - A bet someone else opens waits for a parent to approve it, because winners are paid with new minutes.
 - Minutes can be spent on rewards, such as skipping a chore. The admin sets both lists in **Chores**. An admin taps **Redeemed** once a reward is given. Rewards ticked **Automatic** are redeemed right away.
 - An admin can give a chore to someone in **Chores**, or tick some chores and people and press **Randomize**, which deals them out so everyone gets about the same minutes. It shows on their **Chores** page with a **Complete** button. If the admin picks **Not done**, it goes back on their list.
-- **Hand out chores automatically** does that without the admin, just after midnight. Each chore goes out every day, on one day of the week, or never. It goes to the same person every time, to someone at random, or to everyone. One that is not done stays on their list, and they do not get a second one.
+- **Hand out chores automatically** does that without the admin, just after midnight. Each chore goes out every day, on the days of the week you pick, or never. It goes to the people you name, to someone at random, or to everyone. One that is not done stays on their list, and they do not get a second one.
 - The family jar is a shared goal, such as pizza night. An admin starts it in **Chores** and people put minutes in. Cancelling it gives everyone their minutes back.
 - Doing chores on days in a row builds a streak and earns badges, and so does doing 1, 10, 25, 50 or 100 chores. A badge is kept even when the streak ends. These badges are not worth any minutes.
 - Parents can also make their own badges in **Chores**, with bonus minutes if they like, and give them to a child with a message.
@@ -239,7 +239,7 @@ flowchart TB
 | `src/matching.ts` | Placing, matching and cancelling orders |
 | `src/questions.ts` | Creating, closing, settling and voiding markets |
 | `src/chores.ts` | Playing for chores: who owes what, and confirming it |
-| `src/daily.ts` | Handing out chores every day or once a week without a parent |
+| `src/daily.ts` | Handing out chores every day or on chosen days without a parent |
 | `src/bank.ts`, `src/bonds.ts`, `src/fund.ts` | The Bank: savings, bonds and the three funds |
 | `src/loans.ts` | Borrowing for a reward, interest and paying it back |
 | `src/raises.ts` | Asking for a chore to pay more |

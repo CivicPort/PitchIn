@@ -1,27 +1,31 @@
-// Handing out chores every day, or once a week, without a parent doing it.
+// Handing out chores every day, or on some days of the week, without a parent doing it.
 import { assignLock, deal, give } from './chores.ts'
 import { all, one, Oops, pool, tx, type Db } from './db.ts'
 import { validZone } from './jar.ts'
 import { PLAYS } from './users.ts'
 
-export type Who = 'no' | 'mix' | 'all' | 'one'
+/** Nobody, one person at random, everyone who is in, or the people named. */
+export type Who = 'no' | 'mix' | 'all' | 'some'
 export type Plan = {
   on: boolean
   tz: string
-  chores: { id: number; who: Who; user?: number; day?: number }[]
+  chores: { id: number; who: Who; users?: number[]; days?: number[] }[]
   people: number[]
 }
-type Chore = { id: number; name: string; minutes: number; daily: Who; daily_for: number | null }
+type Chore = { id: number; name: string; minutes: number; daily: Who; people: number[] | null }
 
 const PEOPLE = `select u.id from users u where ${PLAYS} and not u.is_bot and coalesce(u.daily, u.role<>'admin') order by u.id`
 const TODAY = `(now() at time zone s.daily_zone)::date`
-const DUE = `select ch.id, ch.name, ch.minutes, ch.daily, ch.daily_for from chores ch, play_settings s
+const DUE = `select ch.id, ch.name, ch.minutes, ch.daily, ch.daily_people::int[] people from chores ch, play_settings s
   where s.daily and s.chores and ch.active and ch.daily<>'no' and (ch.daily_on is null or ch.daily_on < ${TODAY})
-    and (ch.daily_day is null or ch.daily_day = extract(dow from ${TODAY}))`
+    and (ch.daily_days is null or extract(dow from ${TODAY}) = any(ch.daily_days))`
 
 export const dailyPlan = async (db: Db) => ({
   on: (await one(db, 'select daily from play_settings')).daily as boolean,
-  chores: await all(db, `select id, daily who, daily_for as user, daily_day as day from chores where active`),
+  chores: await all(
+    db,
+    `select id, daily who, daily_people::int[] users, daily_days days from chores where active`,
+  ),
   people: (await all(db, PEOPLE)).map(p => p.id as number),
 })
 
@@ -30,18 +34,25 @@ export const planDaily = (admin: number, { on, tz, chores, people }: Plan) =>
   tx(async db => {
     await assignLock(db)
     const players = (await all(db, `select u.id from users u where ${PLAYS} and not u.is_bot`)).map(p => p.id)
-    if ([...people, ...chores.filter(c => c.who === 'one').map(c => c.user)].some(p => !players.includes(p)))
+    if (
+      [...people, ...chores.flatMap(c => (c.who === 'some' ? (c.users ?? []) : []))].some(
+        p => !players.includes(p),
+      )
+    )
       throw new Oops('Choose people who play.')
     if (on && !people.length && chores.some(c => c.who === 'mix' || c.who === 'all'))
       throw new Oops('Tick at least one person.')
+    if (chores.some(c => c.who === 'some' && !c.users?.length)) throw new Oops('Choose who does each chore.')
     await db.query('update users set daily = id=any($1) where not is_bot', [people])
-    for (const { id, who, user, day } of chores)
-      await db.query('update chores set daily=$2, daily_for=$3, daily_day=$4 where id=$1 and active', [
-        id,
-        who,
-        who === 'one' ? user : null,
-        day ?? null,
-      ])
+    // When people are added to a chore that already went out today, they get theirs today too.
+    for (const { id, who, users, days } of chores)
+      await db.query(
+        `update chores set daily=$2, daily_people=$3, daily_days=$4,
+          daily_on = case when $2='all' and daily<>'all'
+            or $2='some' and daily='some' and daily_people <@ $3 and not $3 <@ daily_people then null else daily_on end
+          where id=$1 and active`,
+        [id, who, who === 'some' ? users : null, days?.length ? days : null],
+      )
     await db.query('update play_settings set daily=$1, daily_zone=$2, daily_by=$3', [
       on,
       validZone(tz) ? tz : 'UTC',
@@ -83,7 +94,11 @@ async function handOut(db: Db) {
   }
   for (const chore of due) {
     const whose =
-      chore.daily === 'all' ? people : chore.daily === 'one' ? players.filter(p => p === chore.daily_for) : []
+      chore.daily === 'all'
+        ? people
+        : chore.daily === 'some'
+          ? players.filter(p => chore.people?.includes(p))
+          : []
     for (const user of whose) if (!has(chore, user)) await hand(user, chore)
   }
   // Dealt last, so it evens out what everyone got above and what they still had to do.

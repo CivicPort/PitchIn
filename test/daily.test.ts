@@ -36,7 +36,7 @@ test('chores go out by themselves once a day: some always to the same person, so
       tz: 'America/Chicago',
       people,
       chores: [
-        { id: dishes, who: 'one' as Who, user: dishesFor },
+        { id: dishes, who: 'some' as Who, users: [dishesFor] },
         { id: bed, who: 'all' as Who },
         { id: bath, who: 'mix' as Who },
         { id: trash, who: 'mix' as Who },
@@ -88,16 +88,45 @@ test('chores go out by themselves once a day: some always to the same person, so
       people: [sam, ava],
       chores: [
         ...[dishes, bed, bath, trash].map(id => ({ id, who: 'no' as Who })),
-        { id: car, who: 'all', day },
+        { id: car, who: 'all', days: [day] },
       ],
     })
   assert.equal(await weekly((today + 1) % 7), 0)
   await nextDay()
   assert.equal(await handOutDaily(), false)
-  assert.equal((await dailyPlan(pool)).chores.find(c => c.id === car)!.day, (today + 1) % 7)
+  assert.deepEqual((await dailyPlan(pool)).chores.find(c => c.id === car)!.days, [(today + 1) % 7])
   assert.equal(await weekly(today), 2)
   assert.equal(await handOutDaily(), false)
   assert.deepEqual([await todo(sam), await todo(ava)], [['Wash the car'], ['Wash the car']])
+
+  // Several days, and several people who each do it.
+  const room = async (users: number[], days: number[]) =>
+    planDaily(mom, {
+      on: true,
+      tz: 'America/Chicago',
+      people: [sam, ava],
+      chores: [
+        { id: car, who: 'no' },
+        { id: bath, who: 'some', users, days },
+      ],
+    })
+  const kid = await person(0)
+  await assert.rejects(room([], [today]), /who does each chore/)
+  await assert.rejects(room([sam, mom], [today]), /people who play/)
+  assert.equal(await room([sam, ava], [(today + 1) % 7, (today + 3) % 7]), 0) // neither is today
+  assert.equal(await room([sam], [today, (today + 2) % 7]), 1)
+  assert.equal(await room([sam, kid], [today, (today + 2) % 7]), 1) // someone added gets it today, Sam no second one
+  assert.equal(await room([sam, kid], [today, (today + 2) % 7]), 0)
+  assert.deepEqual(await todo(kid), ['Bathroom'])
+  assert.deepEqual([await todo(sam), await todo(ava)], [['Bathroom', 'Wash the car'], ['Wash the car']])
+  for (const t of (await myChores(pool, kid)).todo) await completeChore(kid, t.id)
+  await nextDay()
+  await pool.query('update chores set daily_days=$2 where id=$1', [bath, [(today + 1) % 7, (today + 2) % 7]])
+  assert.equal(await handOutDaily(), false) // not one of its days
+  await pool.query('update chores set daily_days=$2 where id=$1', [bath, [(today + 1) % 7, today]])
+  assert.equal(await handOutDaily(), true)
+  assert.deepEqual(await todo(kid), ['Bathroom']) // done, so again
+  assert.equal((await todo(sam)).filter(n => n === 'Bathroom').length, 1) // not done, so no second one
 
   // Off means off, and the choices are kept for when it is turned on again.
   await plan(ava, [ava], false)
@@ -105,7 +134,7 @@ test('chores go out by themselves once a day: some always to the same person, so
   assert.equal(await handOutDaily(), false)
   const kept = await dailyPlan(pool)
   assert.deepEqual([kept.on, kept.people.includes(sam), kept.people.includes(ava)], [false, false, true])
-  assert.equal(kept.chores.find(c => c.id === dishes)!.user, ava)
+  assert.deepEqual(kept.chores.find(c => c.id === dishes)!.users, [ava])
   assert.equal(await minutes(sam), done[0].minutes)
   await clean()
 })

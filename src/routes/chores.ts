@@ -191,9 +191,9 @@ export function choreRoutes(app: FastifyInstance) {
             additionalProperties: false,
             properties: {
               id: int(),
-              who: { enum: ['no', 'mix', 'all', 'one'] },
-              user: int(),
-              day: int(0, 6),
+              who: { enum: ['no', 'mix', 'all', 'some'] },
+              users: { type: 'array', items: int(), minItems: 1, maxItems: 200 },
+              days: { type: 'array', items: int(0, 6), minItems: 1, maxItems: 7, uniqueItems: true },
             },
           },
         },

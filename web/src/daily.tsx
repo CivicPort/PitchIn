@@ -4,10 +4,14 @@ import { api, useAction } from './lib.ts'
 import { Err, Switch } from './parts.tsx'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-/** `who` is a person's number, mix or all. `when` is every, a day of the week, or never. */
-type Choice = { who: string; when: string }
+/**
+ * `who` is a person's number, mix, all, or some: the ones in `users`.
+ * `when` is every, the number of a day, never, or some: the ones in `days`.
+ */
+type Choice = { who: string; when: string; users: number[]; days: number[] }
+const toggle = (list: number[], x: number) => (list.includes(x) ? list.filter(y => y !== x) : [...list, x])
 
-/** Chores that hand themselves out, every day or once a week: to the same person, someone at random, or everyone. */
+/** Chores that hand themselves out, every day or on some days: to the same people, someone at random, or everyone. */
 export function Daily({
   plan,
   chores,
@@ -27,21 +31,30 @@ export function Daily({
   const isIn = (p: any) => plan.people.includes(p.id) !== flip.includes(p.id)
   const team = people.filter(isIn)
   const choice = (chore: any): Choice => {
-    const { who = 'mix', user, day } = plan.chores.find((c: any) => c.id === chore.id) ?? {}
-    const saved =
-      who === 'one' && people.some(p => p.id === user) ? String(user) : who === 'all' ? 'all' : 'mix'
-    return { who: saved, when: who === 'no' ? 'never' : String(day ?? 'every'), ...picked[chore.id] }
+    const saved = plan.chores.find((c: any) => c.id === chore.id) ?? {}
+    const users: number[] = (saved.users ?? []).filter((id: number) => people.some(p => p.id === id))
+    const days: number[] = saved.days ?? []
+    return {
+      who: users.length > 1 ? 'some' : users.length ? String(users[0]) : saved.who === 'all' ? 'all' : 'mix',
+      when: saved.who === 'no' ? 'never' : days.length > 1 ? 'some' : days.length ? String(days[0]) : 'every',
+      users,
+      days,
+      ...picked[chore.id],
+    }
   }
-  const shared = chores.filter(c => choice(c).when !== 'never' && choice(c).who !== 'all')
+  const shared = chores.filter(c => choice(c).when !== 'never' && !['all', 'some'].includes(choice(c).who))
   const change = (to: Record<number, Partial<Choice>>) => {
     setMsg('')
     const next = { ...picked }
     for (const [id, part] of Object.entries(to)) next[+id] = { ...next[+id], ...part }
     setPicked(next)
   }
-  /** The most work first, each to whoever has the least so far. One a week counts as a seventh. */
+  /** The most work first, each to whoever has the least so far. A chore on two days a week counts as two sevenths. */
   const steady = () => {
-    const work = (c: any) => (choice(c).when === 'every' ? c.minutes : c.minutes / 7)
+    const work = (c: any) => {
+      const { when, days } = choice(c)
+      return (c.minutes * (when === 'every' ? 7 : when === 'some' ? days.length : 1)) / 7
+    }
     const loads = team.map(p => ({ id: p.id, work: 0 }))
     const to: Record<number, Partial<Choice>> = {}
     for (const chore of [...shared].sort((a, b) => work(b) - work(a))) {
@@ -61,12 +74,15 @@ export function Daily({
           tz: decodeURIComponent(zone),
           people: team.map(p => p.id),
           chores: chores.map(chore => {
-            const { who, when } = choice(chore)
+            const { who, when, ...some } = choice(chore)
             if (when === 'never') return { id: chore.id, who: 'no' }
-            const day = when === 'every' ? {} : { day: +when }
-            return /^\d+$/.test(who)
-              ? { id: chore.id, who: 'one', user: +who, ...day }
-              : { id: chore.id, who, ...day }
+            const days = when === 'every' ? undefined : when === 'some' ? some.days : [+when]
+            const users = who === 'some' ? some.users : [+who]
+            if (days && !days.length) throw new Error(`Choose the days for ${chore.name}.`)
+            if (!users.length) throw new Error(`Choose who does ${chore.name}.`)
+            return who === 'mix' || who === 'all'
+              ? { id: chore.id, who, days: days?.length === 7 ? undefined : days }
+              : { id: chore.id, who: 'some', users, days: days?.length === 7 ? undefined : days }
           }),
         },
         'PUT',
@@ -141,7 +157,11 @@ export function Daily({
                   className="perday"
                   value={choice(chore).when}
                   aria-label={`When ${chore.name} goes out`}
-                  onChange={e => change({ [chore.id]: { when: e.target.value } })}
+                  onChange={e => {
+                    const { when, days } = choice(chore)
+                    // Several starts from the day that was chosen.
+                    change({ [chore.id]: { when: e.target.value, days: /^\d$/.test(when) ? [+when] : days } })
+                  }}
                 >
                   <option value="every">Every day</option>
                   {DAYS.map((day, i) => (
@@ -149,6 +169,7 @@ export function Daily({
                       {day}s
                     </option>
                   ))}
+                  <option value="some">Several days</option>
                   <option value="never">Never</option>
                 </select>
                 <select
@@ -156,7 +177,10 @@ export function Daily({
                   value={choice(chore).who}
                   disabled={choice(chore).when === 'never'}
                   aria-label={`Who does ${chore.name}`}
-                  onChange={e => change({ [chore.id]: { who: e.target.value } })}
+                  onChange={e => {
+                    const { who, users } = choice(chore)
+                    change({ [chore.id]: { who: e.target.value, users: /^\d+$/.test(who) ? [+who] : users } })
+                  }}
                 >
                   <option value="mix">Random</option>
                   <option value="all">Everyone</option>
@@ -165,7 +189,37 @@ export function Daily({
                       {p.name}
                     </option>
                   ))}
+                  {people.length > 1 && <option value="some">Several people</option>}
                 </select>
+                {choice(chore).when === 'some' && (
+                  <div className="toggles week" role="group" aria-label={`Days for ${chore.name}`}>
+                    {DAYS.map((day, i) => (
+                      <button
+                        key={day}
+                        type="button"
+                        aria-label={day}
+                        aria-pressed={choice(chore).days.includes(i)}
+                        onClick={() => change({ [chore.id]: { days: toggle(choice(chore).days, i) } })}
+                      >
+                        {day.slice(0, 3)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {choice(chore).who === 'some' && choice(chore).when !== 'never' && (
+                  <div className="toggles" role="group" aria-label={`People for ${chore.name}`}>
+                    {people.map(p => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        aria-pressed={choice(chore).users.includes(p.id)}
+                        onClick={() => change({ [chore.id]: { users: toggle(choice(chore).users, p.id) } })}
+                      >
+                        {p.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -188,8 +242,8 @@ export function Daily({
             </div>
           </div>
           <p className="mute">
-            A chore that is not done stays on their list, and they do not get a second one. You still confirm
-            each chore.
+            With several people, each of them does it and earns the minutes. A chore that is not done stays on
+            their list, and they do not get a second one. You still confirm each chore.
           </p>
         </>
       )}

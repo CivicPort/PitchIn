@@ -242,7 +242,11 @@ await balanced()
 await assert.rejects(sam.call('/admin/daily', { on: false, tz: 'UTC', people: [], chores: [] }, 'PUT'), {
   status: 403,
 })
-const daily = { tz: 'UTC', people: [riley.id], chores: [{ id: bath.id, who: 'one', user: riley.id }] }
+const daily = {
+  tz: 'UTC',
+  people: [riley.id],
+  chores: [{ id: bath.id, who: 'some', users: [riley.id], days: [0, 1, 2, 3, 4, 5, 6] }],
+}
 const others = (await admin.call('/admin/chores')).chores.filter((c: any) => c.id !== bath.id)
 const rest = others.map((c: any) => ({ id: c.id, who: 'no' }))
 await admin.call('/admin/daily', { ...daily, on: true, chores: [...daily.chores, ...rest] }, 'PUT')
