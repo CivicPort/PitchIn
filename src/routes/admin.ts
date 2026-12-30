@@ -26,8 +26,8 @@ export function adminRoutes(app: FastifyInstance) {
     ),
     selfBets: await all(
       pool,
-      `select q.id, q.title, q.max_stake, q.closes_at, q.about_id, u.name about, r.name resolver
-        from questions q join users u on u.id=q.about_id join users r on r.id=q.resolver_id
+      `select q.id, q.title, q.max_stake, q.closes_at, q.about_id, q.private, u.name about, c.name creator, r.name resolver
+        from questions q join users c on c.id=q.creator_id left join users u on u.id=q.about_id join users r on r.id=q.resolver_id
         where q.state='ASKED' order by q.id`,
     ),
     house: await one(

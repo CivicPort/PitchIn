@@ -35,6 +35,7 @@ const LOOKING = [
   'portfolio',
   'ledger',
   'results',
+  'bets/lost',
   'people',
 ]
 /** A parent sees exactly what a kid sees, and can change nothing: the rest of the request runs as if the kid asked. */

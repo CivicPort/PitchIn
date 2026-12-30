@@ -150,6 +150,8 @@ export const place = (order: NewOrder): Promise<Placed> =>
     if (!question.betting)
       throw new Oops(question.self_only ? 'You can only bet on yourself now.' : 'Betting is turned off.', 409)
     // Betting No on yourself would pay you for not doing it.
+    if (question.private && order.userId !== question.about_id)
+      throw new Oops('Only the person it is about can bet on this.', 403)
     if (order.userId === question.about_id && order.side === 'N')
       throw new Oops('You can only bet Yes on yourself.', 403)
     if (order.userId === question.resolver_id || order.userId === question.reviewer_id)
@@ -337,7 +339,7 @@ export const place = (order: NewOrder): Promise<Placed> =>
 
 /** What has left someone's wallet for this market, less what came back, is the most they can lose in it. That counts waiting
  *  orders and earlier losses, so selling and buying again cannot get around the limit. Starter traders have a budget instead. */
-async function checkStake(db: Db, userId: number, question: any) {
+export async function checkStake(db: Db, userId: number, question: any) {
   const found = await one(
     db,
     `select u.is_bot, (select coalesce(-sum(e.amount),0) from transfers t join markets m on m.id=t.market_id

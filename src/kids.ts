@@ -1,9 +1,10 @@
 // What parents see of each kid: what they have, how that changed, and what they earned and spent. Kids are only ever
 // held against their own past, never against each other.
 import { myBank } from './bank.ts'
+import { lostBucket } from './bets.ts'
 import { myBonds } from './bonds.ts'
 import { all, one, Oops, type Db } from './db.ts'
-import { myFund, SHARE } from './fund.ts'
+import { fundIds, FUNDS, myFund, SHARE } from './fund.ts'
 import { myStreak, validZone } from './jar.ts'
 import { myLoan } from './loans.ts'
 import { betWorth } from './market-prices.ts'
@@ -42,6 +43,59 @@ async function hasNow(db: Db, user: number) {
 }
 
 /**
+ * What each thing in the Bank, and betting, has earned or lost someone. `gain` counts everything so far, with what they
+ * already took out, so selling a fund that went down does not hide it.
+ */
+async function gains(db: Db, user: number) {
+  const { saved, grown, rate } = await myBank(db, user)
+  const { list } = await myBonds(db, user)
+  const past = await one(
+    db,
+    `select coalesce(sum(paid - amount), 0)::bigint gain, count(*)::int n from bonds where user_id=$1 and status<>'open'`,
+    [user],
+  )
+  const funds = await all(
+    db,
+    `select f.id, w.worth, o.put, o.got, o.waiting
+      from funds f left join fund_holdings h on h.fund=f.id and h.user_id=$1
+      cross join lateral (select coalesce(floor(h.shares::numeric * f.price / ${SHARE}), 0)::bigint worth) w
+      cross join lateral (select
+          coalesce(sum(amount) filter (where kind='buy' and status='done'), 0)::bigint put,
+          coalesce(sum(paid) filter (where kind='sell' and status='done'), 0)::bigint got,
+          coalesce(sum(amount) filter (where kind='buy' and status='waiting'), 0)::bigint waiting
+        from fund_orders where user_id=$1 and fund=f.id) o`,
+    [user],
+  )
+  const bets = await one(
+    db,
+    `select coalesce(sum(e.amount), 0)::bigint gain, count(distinct q.id)::int n
+      from accounts a join entries e on e.account_id=a.id join transfers t on t.id=e.transfer_id
+      join markets m on m.id=t.market_id join questions q on q.id=m.question_id
+      where a.user_id=$1 and a.chores and q.state in ('PAID','VOID')`,
+    [user],
+  )
+  const inFunds = fundIds.flatMap(id =>
+    funds
+      .filter(fund => fund.id === id && (fund.put || fund.waiting))
+      .map(({ worth, put, got, waiting }) => {
+        return { name: FUNDS[id].name, worth, put, got, waiting, gain: (worth + got - put) as number }
+      }),
+  )
+  return {
+    savings: { saved, rate, gain: grown as number },
+    bonds: {
+      list: list.map(({ id, amount, pays, ends_at }) => ({ id, amount, pays, ends_at })),
+      ended: past.n as number,
+      gain: past.gain as number,
+    },
+    funds: inFunds,
+    bets: { ended: bets.n as number, gain: bets.gain as number },
+    /** The Bank as a whole. Bets are kept apart: they are not a way to invest. */
+    gain: (grown + past.gain + inFunds.reduce((sum, fund) => sum + fund.gain, 0)) as number,
+  }
+}
+
+/**
  * What someone had once a day for the last `days` days, worked out from everything that moved. Minutes in a bet count as
  * what was paid for them until the bet is settled.
  */
@@ -52,10 +106,11 @@ async function history(db: Db, user: { id: number; created_at: Date }, days: num
         select now() - make_interval(days => n) as at from generate_series(1, $2::int) n
           where now() - make_interval(days => n) >= $3::timestamptz
       ), moves as (
-        select case when q.id is null then t.created_at when q.state in ('PAID','VOID') then last.at end as at, e.amount
+        select case when q.id is null then t.created_at when q.state in ('PAID','VOID') then greatest(last.at, over.at) end as at, e.amount
           from accounts a join entries e on e.account_id=a.id join transfers t on t.id=e.transfer_id
           left join markets m on m.id=t.market_id left join questions q on q.id=m.question_id
           left join lateral (select max(created_at) at from transfers where market_id=t.market_id) last on q.id is not null
+          left join lateral (select max(ended_at) at from bets where question_id=q.id) over on true
           where a.user_id=$1 and a.chores
         union all select created_at, amount from bank_moves where user_id=$1
         union all select bought_at, amount from bonds where user_id=$1
@@ -104,10 +159,7 @@ async function summary(db: Db, kid: any, tz: string, days: number) {
     parts,
     total,
     streak,
-    loan:
-      loan?.status === 'open'
-        ? { reward: loan.reward, owed: loan.owed, due_at: loan.due_at, overdue: loan.overdue }
-        : null,
+    loan: loan?.status === 'open' || loan?.status === 'waiting' ? loan : null,
     history: await history(db, kid, days, total),
   }
 }
@@ -119,5 +171,10 @@ export async function allKids(db: Db, tz: string) {
 }
 export async function oneKid(db: Db, id: number, tz: string) {
   const kid = await findKid(db, id)
-  return { ...(await summary(db, kid, tz, 90)), weeks: await weekly(db, id, tz) }
+  return {
+    ...(await summary(db, kid, tz, 90)),
+    weeks: await weekly(db, id, tz),
+    gains: await gains(db, id),
+    bucket: await lostBucket(db, id),
+  }
 }

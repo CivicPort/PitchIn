@@ -49,6 +49,7 @@ const make = async (outcomes: string[] = [], category = 'Sports', seconds = 3600
     resolverId: jordan.id,
     reviewerId: casey.id,
   })
+  if ((await state(id)) === 'ASKED') await admin.call(`/admin/self-bets/${id}`, { ok: true })
   return {
     id: id as number,
     ms: (await sam.call(`/questions/${id}`)).markets.map((m: any) => m.id) as number[],
@@ -297,13 +298,34 @@ await assert.rejects(make(), { status: 409 })
     aboutId: riley.id,
     maxStake: 5,
   })
-  const own = (await riley.call(`/questions/${pledge.id}`)).markets[0].id
-  await until(
-    'the house takes the other side',
-    async () => (await riley.call(`/questions/${pledge.id}`)).markets[0].ask === 52,
-  )
-  await assert.rejects(sam.order(own, 'buy', 'Y', 60, 1, false), { status: 403 })
-  assert.equal((await riley.order(own, 'buy', 'Y', 60, 2, false)).filled, 2)
+  const put = (minutes: number, outcome = 0) => ({ outcome, minutes, key: randomUUID() })
+  {
+    const { id: secret } = await riley.call('/questions', {
+      ...about(riley.id),
+      title: 'Will Riley save a surprise?',
+      reviewerId: casey.id,
+      private: true,
+    })
+    await admin.call(`/admin/self-bets/${secret}`, { ok: true })
+    const m = (await riley.call(`/questions/${secret}`)).markets[0].id
+    const listed = async (who: Person) =>
+      (await who.call('/questions?search=surprise')).questions.some((q: any) => q.id === secret)
+    assert.deepEqual([await listed(riley), await listed(admin), await listed(sam)], [true, true, false])
+    const hidden = { status: 404 }
+    await assert.rejects(sam.call(`/questions/${secret}`), hidden)
+    await assert.rejects(sam.call(`/questions/${secret}/bet`, put(1)), hidden)
+    await assert.rejects(sam.call(`/questions/${secret}/challenge`, { reason: 'let me see' }), hidden)
+    await assert.rejects(sam.call(`/markets/${m}/quote`, { act: 'buy', side: 'Y', px: 50, qty: 1 }), hidden)
+    await assert.rejects(sam.order(m, 'buy', 'Y', 50, 1), hidden)
+    ok('a private bet stays out of sight')
+  }
+  await assert.rejects(sam.call(`/questions/${pledge.id}/bet`, put(1)), { status: 403 })
+  await assert.rejects(riley.call(`/questions/${pledge.id}/bet`, put(1, 1)), { status: 403 })
+  const had = await min(riley)
+  const bucket = async () => (await riley.call('/bets/lost')).total
+  const lost = await bucket()
+  await riley.call(`/questions/${pledge.id}/bet`, put(2))
+  assert.equal(await min(riley), had - 2)
   const mine = await riley.call('/questions', {
     ...about(riley.id),
     title: 'Will Riley practice?',
@@ -311,11 +333,24 @@ await assert.rejects(make(), { status: 409 })
   })
   assert.ok((await admin.call('/admin')).selfBets.some((bet: any) => bet.id === mine.id))
   await admin.call(`/admin/self-bets/${mine.id}`, { ok: true })
-  await until(
-    'the house joins after approval',
-    async () => (await riley.call(`/questions/${mine.id}`)).markets[0].ask === 52,
-  )
-  ok('betting only on yourself')
+  await riley.call(`/questions/${mine.id}/bet`, put(1))
+  await assert.rejects(sam.call(`/admin/bets/${mine.id}/back`, { minutes: 3 }), { status: 403 })
+  await admin.call(`/admin/bets/${mine.id}/back`, { minutes: 3 })
+  await assert.rejects(sam.call(`/admin/bets/${mine.id}/limit`, { minutes: 90 }), { status: 403 })
+  await admin.call(`/admin/bets/${mine.id}/limit`, { minutes: 90 })
+  assert.equal((await riley.call(`/questions/${mine.id}`)).max_stake, 90)
+  for (const [q, result] of [
+    [pledge.id, 1],
+    [mine.id, 0],
+  ] as const) {
+    await jordan.call(`/questions/${q}/close`, {})
+    await jordan.call(`/questions/${q}/result`, { result })
+    await until('a bet without another side ends', async () => (await state(q)) === 'PAID')
+  }
+  assert.equal(await min(riley), had - 1 + 3) // lost 2, won 1, and a parent added 3
+  assert.equal(await bucket(), lost + 2 * USD)
+  await balanced()
+  ok('betting only on yourself, with nobody on the other side, and the lost bucket')
 }
 await admin.call('/admin/bank', { on: true }, 'PUT')
 {

@@ -1,10 +1,8 @@
 import { useState } from 'react'
 import { amt, api, usd, useAction, when } from './lib.ts'
-import { Err, Field, resultName } from './parts.tsx'
+import { Bet } from './bet.tsx'
+import { answers as outcomes, Err, Field, resultName } from './parts.tsx'
 import { Trade } from './trade.tsx'
-
-const outcomes = (question: any): string[] =>
-  question.markets.length === 1 ? ['Yes', 'No'] : question.markets.map((market: any) => market.name)
 
 export function Panel({ question, market, me, refresh }: any) {
   const action = useAction()
@@ -27,7 +25,8 @@ export function Panel({ question, market, me, refresh }: any) {
       {t}
     </button>
   )
-  const holds = question.markets.some((x: any) => x.position && x.position.yes + x.position.no > 0)
+  const holds =
+    question.bet || question.markets.some((x: any) => x.position && x.position.yes + x.position.no > 0)
   const wrap = (title: string, ...kids: any[]) => (
     <div className="card panel">
       <h2>{title}</h2>
@@ -38,9 +37,11 @@ export function Panel({ question, market, me, refresh }: any) {
   if (question.state === 'ASKED')
     return me.role === 'admin' && me.id !== question.about_id
       ? wrap(
-          `Let ${question.about} make this bet?`,
+          question.about ? `Let ${question.about} make this bet?` : `Open this bet from ${question.creator}?`,
           <p key="p">
-            They could lose up to {question.max_stake} minutes. Nothing is bet until you approve it.
+            {question.about ? 'They' : 'Each person'} could lose up to {question.max_stake} minutes, or win{' '}
+            {question.max_stake * (Math.max(2, question.markets.length) - 1)}. Winners get new minutes from
+            the app, so say no when the answer is already sure.
           </p>,
           <div key="b" className="btns">
             {B('Approve', () => void decideSelfBet(true))}
@@ -50,7 +51,7 @@ export function Panel({ question, market, me, refresh }: any) {
       : wrap(
           'Waiting for an admin',
           <p key="p">
-            {question.about_id === me.id
+            {question.about_id === me.id || question.creator_id === me.id
               ? 'You can bet once an admin approves this. Your minutes stay with you until then.'
               : 'Betting opens once an admin approves this.'}
           </p>,
@@ -62,8 +63,8 @@ export function Panel({ question, market, me, refresh }: any) {
         <p key="p">You cannot bet on this one.</p>,
         resolver && (
           <div key="b" className="btns">
-            {B('Close trading now', () => {
-              if (confirm('Close trading now? This cannot be undone.')) void post('close')
+            {B('Close betting now', () => {
+              if (confirm('Close betting now? This cannot be undone.')) void post('close')
             })}
           </div>
         ),
@@ -73,14 +74,18 @@ export function Panel({ question, market, me, refresh }: any) {
         'Betting is off',
         <p key="p">Bets already made still count. {question.resolver} will post the result.</p>,
       )
-    if (me.settings.selfOnly && question.about_id !== me.id)
+    if ((me.settings.selfOnly || question.private) && question.about_id !== me.id)
       return question.about
-        ? wrap(`Only ${question.about} can bet here`, <p key="p">People can only bet on themselves now.</p>)
+        ? wrap(
+            `Only ${question.about} can bet here`,
+            <p key="p">
+              {question.private ? 'This bet is private.' : 'People can only bet on themselves now.'}
+            </p>,
+          )
         : wrap(
             'Betting on this has ended',
             <p key="p">Bets already made still count. {question.resolver} will post the result.</p>,
           )
-    const holds = question.markets.some((m: any) => m.position)
     if (me.role === 'admin' && me.settings.chores && question.chores && !me.plays && !holds)
       return wrap(
         'This one is for the kids',
@@ -88,13 +93,22 @@ export function Panel({ question, market, me, refresh }: any) {
           To bet your own minutes too, turn on “I play too” in <a href="#/me">Your settings</a>.
         </p>,
       )
-    return <Trade question={question} market={market} me={me} refresh={refresh} />
+    if (!question.chores) return <Trade question={question} market={market} me={me} refresh={refresh} />
+    return (
+      <>
+        <Bet question={question} me={me} refresh={refresh} />
+        {/* Only for shares bought before bets of minutes stopped needing another person. */}
+        {question.markets.some((m: any) => m.position) && (
+          <Trade question={question} market={market} me={me} refresh={refresh} />
+        )}
+      </>
+    )
   }
   if (question.state === 'CLOSED')
     return resolver
       ? wrap(
           'What happened?',
-          <p key="p">People holding shares can challenge your answer.</p>,
+          <p key="p">People with a bet here can challenge your answer.</p>,
           <div key="b" className="btns">
             {outcomes(question).map((order, index) =>
               B(
@@ -107,14 +121,14 @@ export function Panel({ question, market, me, refresh }: any) {
             )}
           </div>,
         )
-      : wrap('Trading is closed', <p key="p">{question.resolver} will post the result.</p>)
+      : wrap('Betting is closed', <p key="p">{question.resolver} will post the result.</p>)
   if (question.state === 'POSTED')
     return wrap(
       `${question.resolver} says: ${resultName(question)}`,
       <p key="p">
         {!question.chores && escrow >= me.settings.approveFrom
           ? `If nobody challenges this by ${when(question.challenge_until)}, ${question.reviewer} must approve the payout because ${usd(me.settings.approveFrom)} or more is in escrow.`
-          : `Winning shares are paid if nobody challenges this by ${when(question.challenge_until)}.`}
+          : `${question.chores ? 'Right answers' : 'Winning shares'} are paid if nobody challenges this by ${when(question.challenge_until)}.`}
       </p>,
       holds && (
         <Field key="f" label="Think this is wrong? Say why">
@@ -144,7 +158,10 @@ export function Panel({ question, market, me, refresh }: any) {
     return reviewer
       ? wrap(
           'Decide the result',
-          <p key="p">Your decision is final. Calling it off splits every pair of shares evenly.</p>,
+          <p key="p">
+            Your decision is final. Calling it off {question.chores ? 'gives bets back and splits' : 'splits'}{' '}
+            every pair of shares evenly.
+          </p>,
           <div key="b" className="btns">
             {outcomes(question).map((order, index) =>
               B(
@@ -160,7 +177,9 @@ export function Panel({ question, market, me, refresh }: any) {
               'Call this bet off',
               () => {
                 if (
-                  confirm('Call this bet off? Every pair of shares is split evenly. This cannot be undone.')
+                  confirm(
+                    `Call this bet off? ${question.chores ? 'Everyone gets their bet back, and' : 'Every'} ${question.chores ? 'any pair' : 'pair'} of shares is split evenly. This cannot be undone.`,
+                  )
                 )
                   void post('rule', { result: null })
               },
@@ -170,14 +189,15 @@ export function Panel({ question, market, me, refresh }: any) {
         )
       : wrap(
           `${question.reviewer} is reviewing this`,
-          <p key="p">Escrow is held until there is a decision.</p>,
+          <p key="p">Nothing is paid until there is a decision.</p>,
         )
   if (question.not_approved)
     return wrap('This bet was not approved', <p key="p">It never opened, so no minutes were used.</p>)
   const mine = question.mine
   const lost = question.lost > 0 && (
     <div key="d" className="lose">
-      You lost<b>{amt(question.lost, true)}</b>of chores you already did. <a href="#/chores">Earn more</a>
+      You lost<b>{amt(question.lost, true)}</b>They are in your <a href="#/bets">lost bucket</a>.{' '}
+      <a href="#/chores">Earn more</a>
     </div>
   )
   return wrap(
@@ -195,12 +215,13 @@ export function Panel({ question, market, me, refresh }: any) {
           </p>
         )}
         <p className="mute">
-          You paid {amt(mine.paid_in, question.chores)} for the shares you held
-          {!question.chores && ', before fees'}.
+          {question.chores
+            ? `You bet ${amt(mine.paid_in, true)}.`
+            : `You paid ${amt(mine.paid_in, false)} for the shares you held, before fees.`}
         </p>
       </div>
     ) : (
-      <p key="n">You held no shares at the end.</p>
+      <p key="n">{question.chores ? 'You did not bet on this.' : 'You held no shares at the end.'}</p>
     ),
     lost,
   )

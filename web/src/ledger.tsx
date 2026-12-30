@@ -10,6 +10,11 @@ const kinds: Record<string, string> = {
   cancel: 'Order cancelled',
   close: 'Waiting orders returned',
   payout: 'Payout',
+  bet_in: 'Bet',
+  bet_out: 'Bet paid out',
+  match: 'Added by a parent',
+  back_in: 'Backed a bet',
+  back_out: 'Backing returned',
   earned: 'Chore done',
   reward: 'Reward',
   refund: 'Reward turned down',
@@ -28,7 +33,15 @@ const kinds: Record<string, string> = {
   fund_back: 'Fund order cancelled',
 }
 
-export function Ledger({ over, refreshMe }: { over: boolean; refreshMe: () => void }) {
+export function Ledger({
+  over,
+  chores,
+  refreshMe,
+}: {
+  over: boolean
+  chores: boolean
+  refreshMe: () => void
+}) {
   const { data, error, reload } = useData('/portfolio')
   if (!data) return error ? <Err>{error}</Err> : <p>Loading…</p>
   const rows = data.positions.flatMap((p: any) =>
@@ -78,7 +91,7 @@ export function Ledger({ over, refreshMe }: { over: boolean; refreshMe: () => vo
               </p>
             </>
           ) : (
-            <p>You hold no shares yet. Pick a bet to make your first call.</p>
+            !chores && <p>You hold no shares yet. Pick a bet to make your first call.</p>
           )}
           <Orders
             orders={data.orders}
@@ -127,7 +140,8 @@ export function Lines({ path = '/ledger' }: { path?: string }) {
                   {t.note && (
                     <small className="mute">
                       <br />
-                      {t.note}, by {t.by}
+                      {t.note}
+                      {t.kind === 'adjust' && `, by ${t.by}`}
                     </small>
                   )}
                   {t.title && (

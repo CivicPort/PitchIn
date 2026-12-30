@@ -25,6 +25,7 @@ export async function market(outcomes: string[] = [], category = 'Sports') {
     resolverId: resolver,
     reviewerId: reviewer,
   })
+  await pool.query(`update questions set state='OPEN' where id=$1 and state='ASKED'`, [q]) // as if a parent said yes
   const ms = (await all(pool, 'select id from markets where question_id=$1 order by idx', [q])).map(
     m => m.id as number,
   )

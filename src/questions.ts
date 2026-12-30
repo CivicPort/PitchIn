@@ -1,4 +1,5 @@
 import { categories, config, USD } from './config.ts'
+import { bettors, settleBets } from './bets.ts'
 import { all, one, Oops, tx, type Db } from './db.ts'
 import { escrowOf, lockCash, Moves, post } from './ledger.ts'
 import { amount, releaseOrders } from './matching.ts'
@@ -12,9 +13,22 @@ export type NewQuestion = {
   reviewerId: number
   aboutId?: number | null
   maxStake?: number
+  private?: boolean
 }
 const log = (db: Db, questionId: number, user: number | null, text: string) =>
   db.query('insert into events (question_id, user_id, text) values ($1,$2,$3)', [questionId, user, text])
+
+/** Whether person $1 may see question q. Everyone may, unless it is private. */
+export const MAY_SEE = `(not q.private or $1 in (q.about_id, q.creator_id, q.resolver_id, q.reviewer_id)
+  or exists (select 1 from users where id=$1 and role='admin'))`
+/** Answers as if the question does not exist when it is private and not for this person. */
+export async function mustSee(db: Db, user: number, question: number) {
+  if (!(await one(db, `select 1 from questions q where q.id=$2 and ${MAY_SEE}`, [user, question])))
+    throw new Oops('Bet not found.', 404)
+}
+
+const isParent = async (db: Db, user: number) =>
+  !!(await one(db, `select 1 from users where id=$1 and role='admin'`, [user]))
 
 export const createQuestion = (creator: number, draft: NewQuestion) =>
   tx(async db => {
@@ -44,8 +58,13 @@ export const createQuestion = (creator: number, draft: NewQuestion) =>
     )
     if (!betting) throw new Oops('Betting is turned off.', 409)
     const about = draft.aboutId ?? null
+    const hidden = draft.private ?? false
+    if (hidden && about === null) throw new Oops('Only a bet about someone can be private.')
     const max = chores ? (draft.maxStake ?? bet_cap) : null
-    if (max !== null && max > bet_cap) throw new Oops(`The highest limit allowed is ${bet_cap} minutes.`)
+    // A parent can set a higher limit on one bet, for a big goal such as the honor roll. Not on their own.
+    const trusted = about !== creator && (await isParent(db, creator))
+    if (max !== null && max > bet_cap && !trusted)
+      throw new Oops(`The highest limit allowed is ${bet_cap} minutes.`)
     if (self_only && about === null) throw new Oops('People can only bet on themselves now.', 409)
     if (about !== null) {
       if (!chores) throw new Oops('Bets about a person use minutes, so turn on chores first.')
@@ -62,13 +81,12 @@ export const createQuestion = (creator: number, draft: NewQuestion) =>
       )
         throw new Oops('Only that person or an admin can open this.', 403)
     }
-    // An admin opening a bet about someone has already said yes to it.
-    const ask =
-      about !== null && !(await one(db, `select 1 from users where id=$1 and role='admin'`, [creator]))
+    // Right answers are paid with new minutes, so an admin looks at every bet of minutes first. Opening it is a yes.
+    const ask = chores && !(await isParent(db, creator))
     const question = await one(
       db,
-      `insert into questions (title,category,fee_rate,closes_at,creator_id,resolver_id,reviewer_id,chores,about_id,max_stake,state)
-        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning id`,
+      `insert into questions (title,category,fee_rate,closes_at,creator_id,resolver_id,reviewer_id,chores,about_id,max_stake,state,private)
+        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning id`,
       [
         draft.title.trim(),
         draft.category,
@@ -81,6 +99,7 @@ export const createQuestion = (creator: number, draft: NewQuestion) =>
         about,
         max,
         ask ? 'ASKED' : 'OPEN',
+        hidden,
       ],
     )
     for (const [i, name] of (outcomes.length ? outcomes : ['Yes']).entries()) {
@@ -127,7 +146,7 @@ async function neverOpen(db: Db, question: any, by: number | null, why: string) 
 async function doClose(db: Db, question: any, markets: any[], by: number | null) {
   for (const market of markets) await releaseOrders(db, market.id, question.chores, '', 'close')
   await db.query(`update questions set state='CLOSED', closed_at=now() where id=$1`, [question.id])
-  await log(db, question.id, by, by ? 'closed trading early' : 'Closing time reached. Trading closed.')
+  await log(db, question.id, by, by ? 'closed betting early' : 'Closing time reached. Betting closed.')
 }
 
 async function settle(db: Db, question: any, markets: any[], result: number | null) {
@@ -137,8 +156,17 @@ async function settle(db: Db, question: any, markets: any[], result: number | nu
       markets.map(market => market.id),
     ])
   ).map(r => r.user_id as number)
-  const cash = await lockCash(db, people, question.chores)
+  const cash = await lockCash(
+    db,
+    [...new Set([...people, ...(await bettors(db, question.id))])],
+    question.chores,
+  )
   const sums = new Map<number, { in: number; out: number }>()
+  for (const bet of await settleBets(db, question.id, markets[0].id, result, cash)) {
+    const total = sums.get(bet.user_id) ?? { in: 0, out: 0 }
+    sums.set(bet.user_id, { in: total.in + bet.amount, out: total.out + bet.got })
+    paid += bet.got
+  }
   for (const market of markets) {
     const win =
       result === null
@@ -179,7 +207,7 @@ async function settle(db: Db, question: any, markets: any[], result: number | nu
     result,
     paid,
   ])
-  await log(db, question.id, null, `${amount(paid, question.chores)} was paid out of escrow`)
+  await log(db, question.id, null, `${amount(paid, question.chores)} was paid out`)
 }
 const escrowTotal = async (db: Db, questionId: number) =>
   (
@@ -220,14 +248,25 @@ export const challenge = (id: number, user: number, reason: string) =>
     need(reason.trim().length >= 5, 'Say briefly why the result is wrong.', 400)
     const held = await one(
       db,
-      'select coalesce(sum(yes+no),0) n from positions where market_id=any($1) and user_id=$2',
-      [markets.map(market => market.id), user],
+      `select (select coalesce(sum(yes+no),0) from positions where market_id=any($1) and user_id=$2)
+        + (select count(*) from bets where question_id=$3 and user_id=$2) n`,
+      [markets.map(market => market.id), user, id],
     )
-    need(held.n > 0, 'Only people holding shares can challenge.')
+    need(held.n > 0, 'Only people with a bet here can challenge.')
     await db.query(`update questions set state='REVIEW' where id=$1`, [id])
     await log(db, id, user, `challenged the result: ${reason.trim().slice(0, 300)}`)
   })
-/** An admin says yes or no to a bet someone wants to make on themselves. */
+/** A parent lets people put more on one bet. It never goes down, so nobody is left over the limit. */
+export const raiseLimit = (id: number, user: number, minutes: number) =>
+  act(id, async (db, question) => {
+    need((await isParent(db, user)) && user !== question.about_id, 'Another admin has to decide this.')
+    need(question.chores && question.max_stake, 'This bet has no limit in minutes.', 409)
+    need(['ASKED', 'OPEN'].includes(question.state), 'Betting on this has closed.', 409)
+    need(minutes > question.max_stake, `The limit is already ${question.max_stake} minutes.`, 409)
+    await db.query('update questions set max_stake=$2 where id=$1', [id, minutes])
+    await log(db, id, user, `raised the limit from ${question.max_stake} to ${minutes} minutes`)
+  })
+/** An admin says yes or no to a bet that someone else wants to open. */
 export const decideSelfBet = (id: number, user: number, ok: boolean) =>
   act(id, async (db, question) => {
     need(question.state === 'ASKED', 'This was already decided.', 409)
@@ -282,7 +321,8 @@ export async function stopBetting(pool: Db): Promise<number[]> {
       else exists (select 1 from orders o join markets m on m.id=o.market_id
           where m.question_id=q.id and o.status='open')
         or not exists (select 1 from positions p join markets m on m.id=p.market_id
-          where m.question_id=q.id and p.yes+p.no+p.yes_held+p.no_held>0) end order by q.id`,
+          where m.question_id=q.id and p.yes+p.no+p.yes_held+p.no_held>0)
+        and not exists (select 1 from bets where question_id=q.id) end order by q.id`,
   )
   for (const { id } of due) await tx(db => stopOne(db, id))
   return due.map(d => d.id)
@@ -301,9 +341,12 @@ async function stopOne(db: Db, id: number) {
   }
   for (const market of markets) await releaseOrders(db, market.id, question.chores, '', 'close')
   await log(db, id, null, 'Betting on this ended, so waiting orders were returned')
-  const held = await one(db, 'select coalesce(sum(yes+no),0) n from positions where market_id=any($1)', [
-    markets.map(m => m.id),
-  ])
+  const held = await one(
+    db,
+    `select (select coalesce(sum(yes+no),0) from positions where market_id=any($1))
+      + (select count(*) from bets where question_id=$2) n`,
+    [markets.map(m => m.id), id],
+  )
   if (!held.n) {
     await db.query('update questions set closed_at=now() where id=$1', [id])
     await settle(db, question, markets, null)

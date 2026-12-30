@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { amt, api, stateName, useAction, useData, when } from './lib.ts'
-import { Err, headline, isDone, Jar } from './parts.tsx'
+import { LostBucket } from './bet.tsx'
+import { betTotal, Err, hasPrice, headline, isDone, Jar } from './parts.tsx'
 
 export function Markets({ me, title }: { me: any; title?: string }) {
   const [search, setSearch] = useState('')
@@ -39,7 +40,7 @@ export function Markets({ me, title }: { me: any; title?: string }) {
                 {question.about_id ? (
                   <>
                     {' '}
-                    <span className="tag">Personal</span>
+                    <span className="tag">{question.private ? 'Private' : 'Personal'}</span>
                   </>
                 ) : (
                   question.chores && (
@@ -52,11 +53,12 @@ export function Markets({ me, title }: { me: any; title?: string }) {
               </strong>
               <span className="amt">{headline(question)}</span>
               <small>
-                {amt(
-                  question.markets.reduce((n: number, m: any) => n + m.volume, 0),
-                  question.chores,
-                )}{' '}
-                traded
+                {hasPrice(question) || isDone(question)
+                  ? `${amt(
+                      question.markets.reduce((n: number, m: any) => n + m.volume, betTotal(question)),
+                      question.chores,
+                    )} ${question.chores ? 'bet' : 'traded'}`
+                  : question.category}
               </small>
               <small>
                 {stateName(question)}
@@ -90,6 +92,7 @@ export function Markets({ me, title }: { me: any; title?: string }) {
           </a>
         )}
       </div>
+      {me.settings.chores && me.plays && <LostBucket me={me} />}
       {!empty && (
         <div className="find">
           <input

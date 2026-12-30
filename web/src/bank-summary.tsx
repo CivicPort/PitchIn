@@ -79,14 +79,15 @@ export function BankSummary({ data }: { data: any }) {
   )
 }
 
-function Owned({
+/** One thing someone has, with how it is doing. Without minutes, it is over and only the result counts. */
+export function Owned({
   name,
   minutes,
   note,
   children,
 }: {
   name: string
-  minutes: number
+  minutes?: number
   note: string
   children: ReactNode
 }) {
@@ -97,7 +98,7 @@ function Owned({
         <small>{note}</small>
       </span>
       <span>
-        <b>{amt(minutes, true)}</b>
+        {minutes !== undefined && <b>{amt(minutes, true)}</b>}
         {children}
       </span>
     </li>

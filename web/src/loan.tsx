@@ -259,7 +259,7 @@ const PROMISED: Record<string, string> = {
   wild: 'the Wild fund',
 }
 /** Like: 60 min in a bond, 12 min of savings and 9 min of the Wild fund. */
-const listed = (pledges: any[]) =>
+export const listed = (pledges: any[]) =>
   new Intl.ListFormat('en').format(
     pledges.map(p =>
       p.kind === 'bond' ? `a bond of ${amt(p.worth, true)}` : `${amt(p.worth, true)} of ${PROMISED[p.kind]}`,

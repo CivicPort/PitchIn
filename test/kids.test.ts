@@ -64,6 +64,7 @@ test('what a kid had yesterday, worked out from every move, is what their pages 
   assert.deepEqual([then.parts.savings, then.parts.bonds], [40 * USD, 20 * USD])
   assert.equal(then.parts.bets, 10 * USD)
   assert.ok(then.parts.funds > 55 * USD)
+  assert.deepEqual(then.gains.bets, { ended: 1, gain: -10 * USD }) // the one still running does not count
   await clean()
 
   await earlier('36 hours')
@@ -79,6 +80,32 @@ const reward = async (minutes: number) => {
   await addTo(pool, 'rewards', `Reward ${minutes}`, minutes)
   return (await listOf(pool, 'rewards')).find(r => r.name === `Reward ${minutes}`)!.id as number
 }
+
+test('gains count what was sold and paid out, and leave out what is only moved', async () => {
+  const kid = await person(0, 300)
+  await putInBank(kid, 40)
+  await pool.query(`insert into bank_moves (user_id, kind, amount) values ($1,'growth',$2)`, [kid, 2 * USD])
+  await buyBond(kid, 1, 100)
+  await buyBond(kid, 3, 20)
+  const [bond] = await all(pool, 'select id from bonds where user_id=$1 order by id', [kid])
+  await pool.query(`update bonds set status='paid', paid=pays, closed_at=now() where id=$1`, [bond.id])
+  await buyFund(kid, 'wild', 50)
+  await nextPrice(0)
+  await nextPrice(-1000) // down 10%, to 45
+  await sellFund(kid, 'wild', null)
+  await nextPrice(0)
+  await buyFund(kid, 'steady', 15) // waiting, so no gain yet
+  const { gains } = await oneKid(pool, kid, 'UTC')
+  assert.equal(gains.savings.gain, 2 * USD)
+  assert.deepEqual([gains.bonds.ended, gains.bonds.gain, gains.bonds.list.length], [1, 6 * USD, 1])
+  const near = (n: number, minutes: number) => assert.ok(Math.abs(n - minutes * USD) < 100, `${n}`)
+  const [steady, wild] = gains.funds
+  assert.deepEqual([steady.name, steady.gain, steady.waiting], ['Steady', 0, 15 * USD])
+  assert.deepEqual([wild.name, wild.worth, wild.put], ['Wild', 0, 50 * USD])
+  near(wild.gain, -5)
+  near(gains.gain, 3)
+  assert.deepEqual(gains.bets, { ended: 0, gain: 0 })
+})
 
 test('each week adds up what was earned and spent, and a reward turned down was never spent', async () => {
   const kid = await person(0, 0)

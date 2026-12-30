@@ -1,8 +1,7 @@
 // Placing orders, running a market from opening to payout, and personal limits.
 import { type FastifyRequest, type FastifyInstance } from 'fastify'
-import { one, pool } from '../db.ts'
-import { settings } from '../chores.ts'
-import { addStarterFor } from '../starter.ts'
+import { one, Oops, pool } from '../db.ts'
+import { backBet, lostBucket, placeBet, sawCheer } from '../bets.ts'
 import { changed } from '../live.ts'
 import { cancelOrder, place, quote, type Act, type Side } from '../matching.ts'
 import * as questions from '../questions.ts'
@@ -18,9 +17,15 @@ export function tradingRoutes(app: FastifyInstance) {
     qty: int(1, 100_000),
   }
   type OrderBody = { act: Act; side: Side; px: number; qty: number }
-  app.post('/api/markets/:id/quote', { schema: { ...params, ...body(orderFields) } }, request =>
-    quote(pool, { ...market(request), ...input<OrderBody>(request) }),
-  )
+  const seenMarket = async (request: FastifyRequest) => {
+    const found = await one(pool, 'select question_id from markets where id=$1', [id(request)])
+    if (!found) throw new Oops('Bet not found.', 404)
+    await questions.mustSee(pool, request.user.id, found.question_id)
+  }
+  app.post('/api/markets/:id/quote', { schema: { ...params, ...body(orderFields) } }, async request => {
+    await seenMarket(request)
+    return quote(pool, { ...market(request), ...input<OrderBody>(request) })
+  })
   app.post(
     '/api/markets/:id/orders',
     {
@@ -30,6 +35,7 @@ export function tradingRoutes(app: FastifyInstance) {
       },
     },
     async request => {
+      await seenMarket(request)
       const p = await place({
         ...market(request),
         ...input<OrderBody & { wait: boolean; key: string }>(request),
@@ -44,12 +50,6 @@ export function tradingRoutes(app: FastifyInstance) {
   })
 
   // --- running a market
-  /** When people can only bet on themselves, nobody else can take the other side, so a starter trader does. */
-  const takeOtherSide = async (q: number) => {
-    const question = await one(pool, 'select state, about_id from questions where id=$1', [q])
-    if (question.state === 'OPEN' && question.about_id && (await settings(pool)).self_only)
-      await addStarterFor(q)
-  }
   app.post(
     '/api/questions',
     {
@@ -63,24 +63,62 @@ export function tradingRoutes(app: FastifyInstance) {
           reviewerId: int(),
           aboutId: int(),
           maxStake: int(1, 600),
+          private: { type: 'boolean' },
         },
-        ['aboutId', 'maxStake'],
+        ['aboutId', 'maxStake', 'private'],
       ),
     },
     async request => {
       const x = input<any>(request)
       const q = await questions.createQuestion(request.user.id, { ...x, closesAt: new Date(x.closesAt) })
-      await takeOtherSide(q)
       changed(0, q)
       return { id: q }
     },
   )
+  const seen = (request: FastifyRequest) => questions.mustSee(pool, request.user.id, id(request))
   const step = (path: string, schema: object, fn: (request: FastifyRequest) => Promise<unknown>) =>
     app.post(`/api/questions/:id/${path}`, { schema: { ...params, ...schema } }, async request => {
+      await seen(request)
       await fn(request)
       changed(id(request))
       return { ok: true }
     })
+  step(
+    'bet',
+    body({ outcome: int(0, 7), minutes: int(1, 600), key: { type: 'string', format: 'uuid' } }),
+    r => {
+      const { outcome, minutes, key } = input<any>(r)
+      return placeBet(r.user.id, id(r), outcome, minutes, key)
+    },
+  )
+  app.post(
+    '/api/cheers/seen',
+    { schema: body({ question: int(), parent: int(), amount: int() }) },
+    async request => {
+      const { question, parent, amount } = input<any>(request)
+      await sawCheer(pool, request.user.id, question, parent, amount)
+      return { ok: true }
+    },
+  )
+  app.post(
+    '/api/admin/bets/:id/back',
+    { preHandler: admin, schema: { ...params, ...body({ minutes: int(1, 600) }) } },
+    async request => {
+      await backBet(request.user.id, id(request), input<any>(request).minutes)
+      changed(id(request))
+      return { ok: true }
+    },
+  )
+  app.post(
+    '/api/admin/bets/:id/limit',
+    { preHandler: admin, schema: { ...params, ...body({ minutes: int(1, 600) }) } },
+    async request => {
+      await questions.raiseLimit(id(request), request.user.id, input<any>(request).minutes)
+      changed(id(request))
+      return { ok: true }
+    },
+  )
+  app.get('/api/bets/lost', request => lostBucket(pool, request.user.id))
   step('close', {}, request => questions.closeEarly(id(request), request.user.id))
   step('result', body({ result: int(0, 7) }), request =>
     questions.postResult(id(request), request.user.id, input<any>(request).result),
@@ -94,7 +132,6 @@ export function tradingRoutes(app: FastifyInstance) {
     async request => {
       const { ok } = input<any>(request)
       await questions.decideSelfBet(id(request), request.user.id, ok)
-      if (ok) await takeOtherSide(id(request))
       changed(0, id(request))
       return { ok: true }
     },

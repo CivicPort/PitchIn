@@ -1,12 +1,15 @@
 import { useState, type FormEvent } from 'react'
 import { api, useAction, useData } from './lib.ts'
-import { Err, Field } from './parts.tsx'
+import { Err, Field, Switch } from './parts.tsx'
 
 export function NewMarket({ me }: { me: any }) {
   const { data: people } = useData<any[]>('/people')
   const action = useAction()
   const [about, setAbout] = useState<number>(me.settings.selfOnly ? me.id : 0)
-  const cap = me.settings.betCap
+  const [hidden, setHidden] = useState(false)
+  const usual = me.settings.betCap
+  const trusted = me.role === 'admin' && about !== me.id
+  const cap = trusted ? 600 : usual
   const selfOnly = me.settings.selfOnly
   const soon = new Date(Date.now() + 7 * 864e5)
   soon.setHours(18, 0, 0, 0)
@@ -20,13 +23,13 @@ export function NewMarket({ me }: { me: any }) {
         !(Number.isInteger(Number(form.max)) && Number(form.max) >= 1 && Number(form.max) <= cap)
       )
         throw new Error(`The bet limit must be a whole number from 1 to ${cap}.`)
-      if (!form.closes) throw new Error('Choose when trading closes.')
+      if (!form.closes) throw new Error('Choose when betting closes.')
       const created = await api('/questions', {
         title: form.title.trim(),
         category: form.category,
         closesAt: new Date(form.closes).toISOString(),
         ...(me.settings.chores ? { maxStake: Number(form.max) } : {}),
-        ...(about ? { aboutId: about } : {}),
+        ...(about ? { aboutId: about, private: hidden } : {}),
         outcomes: (form.outcomes ?? '')
           .split('\n')
           .map(s => s.trim())
@@ -69,7 +72,7 @@ export function NewMarket({ me }: { me: any }) {
         All bets
       </a>
       <h1>{selfOnly ? 'Bet on yourself' : 'New bet'}</h1>
-      {selfOnly && <p>Pick something you can make happen. The house takes the other side of the bet.</p>}
+      {selfOnly && <p>Pick something you can make happen. If you do it, you get double what you bet.</p>}
       {me.settings.chores && (
         <p>
           <span className="stake">Played for chores. People bet minutes they earned doing chores.</span>
@@ -106,18 +109,33 @@ export function NewMarket({ me }: { me: any }) {
             }
           />
         </Field>
+        {who && (
+          <Switch
+            label="Keep this private"
+            hint={`Only ${who.id === me.id ? 'you' : who.name}, ${me.role === 'admin' ? 'parents' : 'your parents'} and whoever decides the result can see it.`}
+            on={hidden}
+            onChange={setHidden}
+          />
+        )}
         {!who && (
           <Field label="Several outcomes?" hint="One per line, 2 to 8. Leave empty for a Yes or No question.">
             <textarea name="outcomes" rows={3} />
           </Field>
         )}
         {me.settings.chores && (
-          <Field label="Bet limit in minutes" hint={`The most each person can bet here, up to ${cap}`}>
+          <Field
+            label="Bet limit in minutes"
+            hint={
+              trusted
+                ? `The usual limit is ${usual}. You can go higher for a big goal, up to ${cap}`
+                : `The most each person can bet here, up to ${cap}`
+            }
+          >
             <input
               key={String(!!who)}
               name="max"
               inputMode="numeric"
-              defaultValue={who ? Math.min(10, cap) : cap}
+              defaultValue={who ? Math.min(10, usual) : usual}
             />
           </Field>
         )}
@@ -134,7 +152,7 @@ export function NewMarket({ me }: { me: any }) {
                 ))}
             </select>
           </Field>
-          <Field label="Trading closes">
+          <Field label="Betting closes">
             <input name="closes" type="datetime-local" defaultValue={local} required />
           </Field>
         </div>
@@ -150,8 +168,8 @@ export function NewMarket({ me }: { me: any }) {
           An admin can do both. Whoever does either cannot bet on this. Questions and outcomes cannot be
           changed later.
         </p>
-        {who && me.role !== 'admin' && (
-          <p>An admin has to approve this before you can bet. Your minutes stay with you until then.</p>
+        {me.settings.chores && me.role !== 'admin' && (
+          <p>An admin has to approve this before anyone can bet. Your minutes stay with you until then.</p>
         )}
         {judges.length < 2 && !parents && (
           <p>
@@ -163,7 +181,7 @@ export function NewMarket({ me }: { me: any }) {
         <Err>{action.error}</Err>
         <div>
           <button className="b" disabled={action.busy}>
-            {who && me.role !== 'admin' ? 'Ask for approval' : 'Open bet'}
+            {me.settings.chores && me.role !== 'admin' ? 'Ask for approval' : 'Open bet'}
           </button>
         </div>
       </form>

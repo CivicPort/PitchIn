@@ -13,7 +13,7 @@ import {
   stopBetting,
   tick,
 } from '../src/questions.ts'
-import { addStarter, addStarterFor, runStarters } from '../src/starter.ts'
+import { addStarter, runStarters } from '../src/starter.ts'
 import { clean, hold, market, minutes, order, person, state, wallet } from './helpers.ts'
 after(() => pool.end())
 await turnChores(pool, true)
@@ -225,7 +225,7 @@ test('people can keep betting on themselves after other betting ends', async () 
   await assert.rejects(order(mom, own.m, 'buy', 'N', 50, 1), /only bet on yourself/)
   await assert.rejects(market(), /only bet on themselves/)
   await assert.rejects(turnChores(pool, false), /Set betting to/)
-  await addStarterFor(own.q)
+  await addStarter(null, own.m, 50, 200 * USD)
   await runStarters()
   assert.equal((await order(steve, own.m, 'buy', 'Y', 60, 10, false)).filled, 10)
   await finish(own, 0)

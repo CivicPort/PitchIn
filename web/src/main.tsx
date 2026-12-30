@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { Bank } from './bank.tsx'
 import { Home } from './home.tsx'
 import { House } from './house.tsx'
+import { Cheers } from './cheer.tsx'
 import { Chores } from './chores.tsx'
 import { amt, api, lookAt, usd, useRoute } from './lib.ts'
 import { Ledger } from './ledger.tsx'
@@ -265,7 +266,7 @@ function App() {
         ) : page === '/results' ? (
           <Results me={me} />
         ) : page === '/ledger' ? (
-          <Ledger over={over} refreshMe={refreshMe} />
+          <Ledger chores={me.settings.chores} over={over} refreshMe={refreshMe} />
         ) : page === '/chores' ? (
           <Chores me={me} refreshMe={refreshMe} />
         ) : page === '/bank' && me.settings.bank ? (
@@ -291,7 +292,7 @@ function App() {
         ) : parent ? (
           <>
             {over ? <h1>Bets</h1> : <Markets me={me} title="Bets" />}
-            <section>
+            <section className="apart">
               <BettingSwitch key={String(me.settings.betCap)} me={me} done={refreshMe} />
             </section>
           </>
@@ -299,6 +300,7 @@ function App() {
           <Markets me={me} />
         )}
       </main>
+      {!kid && <Cheers cheers={me.cheers} done={refreshMe} />}
       <footer>{kid ? `Looking at the pages of ${kid.name}.` : `Signed in as ${me.name}.`}</footer>
     </>
   )

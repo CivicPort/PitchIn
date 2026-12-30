@@ -134,6 +134,34 @@ export async function audit(db: Db): Promise<string[]> {
         where coalesce(b.n,0) <> coalesce(l.n,0) or b.total < 0`,
     ],
     [
+      'bets do not match the ledger',
+      `select coalesce(b.user_id, l.user_id) id from
+        (select user_id, sum(amount - case status when 'won' then pays when 'returned' then amount else 0 end) n
+          from bets group by 1) b
+        full join (${netByPerson("'bet_in','bet_out'")}) l on l.user_id=b.user_id
+        where coalesce(b.n,0) <> coalesce(l.n,0)`,
+    ],
+    [
+      'what parents added does not match the ledger',
+      `select coalesce(b.user_id, l.user_id) id from
+        (select q.about_id user_id, -sum(b.amount) n from backings b join questions q on q.id=b.question_id
+          where b.status='paid' group by 1) b
+        full join (${netByPerson("'match'")}) l on l.user_id=b.user_id
+        where coalesce(b.n,0) <> coalesce(l.n,0)`,
+    ],
+    [
+      'what backers put in does not match the ledger',
+      `select coalesce(b.user_id, l.user_id) id from
+        (select parent_id user_id, sum(paid_in) n from backings where status in ('open','paid') group by 1) b
+        full join (${netByPerson("'back_in','back_out'")}) l on l.user_id=b.user_id
+        where coalesce(b.n,0) <> coalesce(l.n,0)`,
+    ],
+    [
+      'finished question still has open bets',
+      `select q.id from questions q join bets b on b.question_id=q.id and b.status='open' where q.state in ('PAID','VOID')
+        union select q.id from questions q join backings b on b.question_id=q.id and b.status='open' where q.state in ('PAID','VOID')`,
+    ],
+    [
       'bonds do not match the ledger',
       `select coalesce(b.user_id, l.user_id) id from
         (select user_id, sum(amount - coalesce(paid,0)) n from bonds group by 1) b

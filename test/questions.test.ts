@@ -56,7 +56,7 @@ test('a challenge goes to the reviewer, whose void pays 50 cents a share', async
   await order(b, x.m, 'buy', 'Y', 90, 100)
   await closeEarly(x.q, x.resolver)
   await postResult(x.q, x.resolver, 0)
-  await assert.rejects(challenge(x.q, out, 'not right'), /holding shares/)
+  await assert.rejects(challenge(x.q, out, 'not right'), /with a bet here/)
   await challenge(x.q, a, 'that never happened')
   await skipWait(x.q)
   await tick(pool)

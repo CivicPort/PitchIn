@@ -1,7 +1,21 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { tint, when } from './lib.ts'
+import { amt, tint, when } from './lib.ts'
 
 export const isDone = (question: any) => question.state === 'PAID' || question.state === 'VOID'
+export const answers = (question: any): string[] =>
+  question.markets.length === 1 ? ['Yes', 'No'] : question.markets.map((m: any) => m.name)
+/** Someone trades shares here, so there is a price. Bets of minutes need none. */
+export const hasPrice = (question: any) =>
+  !question.chores || question.markets.some((m: any) => m.chance != null)
+/** What parents put behind a bet someone made on themselves. It rides on Yes, until it is given back. */
+export const backed = (question: any): number =>
+  question.backers.reduce((sum: number, b: any) => sum + (b.status === 'unused' ? 0 : b.amount), 0)
+/** All the minutes on one answer. */
+export const betOn = (question: any, outcome: number): number =>
+  (question.bets.find((b: any) => b.outcome === outcome)?.amount ?? 0) +
+  (outcome === 0 ? backed(question) : 0)
+export const betTotal = (question: any): number =>
+  question.bets.reduce((sum: number, bet: any) => sum + bet.amount, backed(question))
 export const resultName = (question: any, r = question.result) =>
   question.markets.length === 1 ? ['Yes', 'No'][r] : question.markets[r]?.name
 export function headline(question: any) {
@@ -9,6 +23,10 @@ export function headline(question: any) {
   if (question.state === 'VOID') return 'Called off'
   if (question.state === 'ASKED') return 'Not open yet'
   if (question.state === 'PAID') return `${resultName(question)} won`
+  if (!hasPrice(question)) {
+    const total = betTotal(question)
+    return total ? `${amt(total, true)} bet` : 'No bets yet'
+  }
   const c = question.markets.map((m: any) => m.chance)
   if (c.every((x: any) => x == null)) return 'No price yet'
   if (c.length === 1) return `${c[0]}% Yes`
@@ -16,8 +34,10 @@ export function headline(question: any) {
   return `${question.markets[i].name} ${c[i]}%`
 }
 export function Jar({ question }: { question: any }) {
-  const c: number[] =
-    question.markets.length === 1
+  const plain = !hasPrice(question)
+  const c: number[] = plain
+    ? answers(question).map((_, i) => betOn(question, i))
+    : question.markets.length === 1
       ? question.markets[0].chance == null
         ? []
         : [question.markets[0].chance, 100 - question.markets[0].chance]
@@ -25,7 +45,7 @@ export function Jar({ question }: { question: any }) {
   const t = c.reduce((a, b) => a + b, 0)
   const a: number[] = []
   let run = 0
-  if (t && !isDone(question) && question.markets.some((m: any) => m.escrow > 0))
+  if (t && !isDone(question) && (plain || question.markets.some((m: any) => m.escrow > 0)))
     c.forEach((v, i) => {
       run += v
       while (a.length < Math.round((run / t) * 36)) a.push(i)

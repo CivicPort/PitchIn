@@ -28,14 +28,14 @@ Needs Docker (or Podman's Docker mode), kind, kubectl, Helm, Node 24 or newer, a
 Open the page and pick a name and password. The first person to sign up is the admin, so do this
 before opening it to your Wi-Fi. Then add everyone else under **Family**, as members or
 admins, or send them an invite or the family code. Each market needs a resolver and a reviewer, and neither can trade in it. One
-admin can be both, so a single parent is enough. Otherwise they are two different people. The starter trader can stand in for one trader.
+admin can be both, so a single parent is enough. Otherwise they are two different people. In cash mode, the starter trader can stand in for one trader.
 
 ## What parents see
 
 With chores on, an admin's menu is **Home**, **Chores**, **Bank**, **Bets** and **Family**.
 
 - **Home** lists what is waiting for an answer, then a card for each kid in name order. Kids are never ranked or compared.
-- A kid's page shows where their minutes are, how the total changed, what they earned and spent each week, and every line of their ledger.
+- A kid's page shows where their minutes are, how the total changed, what each investment gained or lost, any loan they have, what they earned and spent each week, and every line of their ledger.
 - **See what [kid] sees** opens the app as that kid sees it. It is look-only: the server refuses any change.
 - **I play too**, in **Your settings**, adds a **My minutes** tab for a parent who wants to do chores, save and bet too. It is off for new parents.
 
@@ -46,7 +46,9 @@ Everyone who plays can pick the color of their minutes in **Your settings**.
 In **Family**, turn on **Minutes instead of money**. New bets are then made in minutes, with no fees.
 
 - Everyone starts at 0 and earns minutes by doing chores. An admin confirms each one.
-- A winning share pays 1 minute. Losing costs minutes already earned, so nobody ends up owing chores because of a bet.
+- A bet needs nobody on the other side. Pick an answer and how many minutes. A right answer pays double (with three or more answers, one times the bet for each of them), and those extra minutes are new, like growth in the Bank.
+- Lost minutes go in that person's **lost bucket**, which they see on **Home** and **Bets** and a parent sees on the kid's page. Winning later does not empty it. Losing only costs minutes already earned, so nobody ends up owing chores because of a bet.
+- A bet someone else opens waits for a parent to approve it, because winners are paid with new minutes.
 - Minutes can be spent on rewards, such as skipping a chore. The admin sets both lists in **Chores**. An admin taps **Redeemed** once a reward is given. Rewards ticked **Automatic** are redeemed right away.
 - An admin can give a chore to someone in **Chores**, or tick some chores and people and press **Randomize**, which deals them out so everyone gets about the same minutes. It shows on their **Chores** page with a **Complete** button. If the admin picks **Not done**, it goes back on their list.
 - The family jar is a shared goal, such as pizza night. An admin starts it in **Chores** and people put minutes in. Cancelling it gives everyone their minutes back.
@@ -54,23 +56,32 @@ In **Family**, turn on **Minutes instead of money**. New bets are then made in m
 - Parents can also make their own badges in **Chores**, with bonus minutes if they like, and give them to a child.
 - Each chore counts once a day for each person. The chore list can allow more, up to 10. A chore an admin does not accept is not counted.
 - **Bet limits** are only for bets. They never stop anyone from doing chores, getting rewards or using the Bank.
-- A starter trader's minutes come from the house, not from chores.
 
 Markets already open finish the way they started. Cash and minutes are kept when the switch changes.
 
 ### Bets about a person
 
 A market can be about someone, such as "Will Steve clean his room by Friday?" Only that person or an admin can open
-it. They can bet Yes on themselves but never No, and they cannot decide the result. When someone opens a bet on themselves, an admin has to approve it on **Home** first, and no minutes are used until then. If nobody wants the other side,
-an admin can add a starter trader. Every minutes market has a bet limit for each person. The admin sets the highest
+it. They can bet Yes on themselves but never No, and they cannot decide the result. When someone opens a bet on themselves, an admin has to approve it on **Home** first, and no minutes are used until then. Every minutes market has a bet limit for each person. The admin sets the highest
 limit in **Bets**, and whoever opens a market can choose a lower one.
+
+Whoever opens a bet about a person can also turn on **Keep this private**. Then only that person, parents, and
+whoever decides the result can see it, and only that person can bet on it. To everyone else it does not exist.
+
+For a big goal, like the honor roll, a parent can **raise the bet limit** on that one bet, up to 600 minutes. It
+cannot go back down, and other bets keep the usual limit.
+
+A parent can back a bet someone makes on themselves, like a match, with **I believe in you**. The minutes come out of
+the parent's own right away. If that person bets and does it, they get them on top of what they won. If not, the
+parent gets them back. A parent who does not play has no minutes, so theirs are new ones. The person
+they back gets a message with confetti, on whatever page they are on.
 
 ### After the lesson
 
 In **Bets**, an admin can choose what people can bet on:
 
 - **Everything:** any market.
-- **Themselves:** bets on things people cannot control end. Anyone can still bet Yes on themselves, up to the bet limit, and a starter trader takes the other side.
+- **Themselves:** bets on things people cannot control end. Anyone can still bet Yes on themselves, up to the bet limit.
 - **Nothing:** no betting at all.
 
 When bets end, waiting orders are returned and bets already made still pay out. **How betting went** then shows each person what betting cost or won them, with bets on themselves counted apart. Chores, rewards, streaks and the family jar carry on.
@@ -232,6 +243,7 @@ flowchart TB
 | `src/raises.ts` | Asking for a chore to pay more |
 | `src/prices.ts` | Rising reward prices |
 | `src/real-market.ts` | Looking up the real market, only when an admin chose that |
+| `src/bets.ts` | Bets that need no other side, and the lost bucket |
 | `src/starter.ts` | The optional automatic trader |
 | `src/family-badges.ts` | Badges parents make and give |
 | `src/reset.ts`, `src/mail.ts` | Choosing a new password, and sending email |

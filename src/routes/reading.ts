@@ -2,6 +2,7 @@
 import { type FastifyInstance } from 'fastify'
 import * as chores from '../chores.ts'
 import { categories, config } from '../config.ts'
+import { cheersFor } from '../bets.ts'
 import { all, one, Oops, pool } from '../db.ts'
 import { stopped } from '../families.ts'
 import * as platform from '../platform.ts'
@@ -9,16 +10,26 @@ import { ledgerPage } from '../ledger.ts'
 import { MAX_BUDGET } from '../starter.ts'
 import { betWorth, MARKETS } from '../market-prices.ts'
 import * as users from '../users.ts'
+import { MAY_SEE } from '../questions.ts'
 import { int, params, id } from './shared.ts'
 
 /** True when the signed-in person has something to do in this market. */
 const NEEDS = `(
     (q.state='CLOSED' and q.resolver_id=$1)
-    or (q.state='ASKED' and q.about_id<>$1 and exists (select 1 from users where id=$1 and role='admin'))
+    or (q.state='ASKED' and q.about_id is distinct from $1 and exists (select 1 from users where id=$1 and role='admin'))
     or (q.state in ('REVIEW','APPROVAL') and q.reviewer_id=$1)
     or (q.state='POSTED' and exists (
       select 1 from positions p join markets m on m.id=p.market_id
-      where m.question_id=q.id and p.user_id=$1 and p.yes+p.no>0)))`
+      where m.question_id=q.id and p.user_id=$1 and p.yes+p.no>0
+      union all select 1 from bets where question_id=q.id and user_id=$1)))`
+
+/** How many minutes were bet on each answer, without saying by whom. */
+const BET_ON = `(select coalesce(json_agg(json_build_object('outcome', outcome, 'amount', amount) order by outcome), '[]') from
+  (select outcome, sum(amount)::bigint amount from bets where question_id=q.id group by 1) b)`
+
+/** Who promised to add minutes, and how many. */
+const BACKED = `(select coalesce(json_agg(json_build_object('id', b.parent_id, 'name', u.name, 'amount', b.amount, 'paid_in', b.paid_in, 'status', b.status)
+  order by b.created_at), '[]') from backings b join users u on u.id=b.parent_id where b.question_id=q.id)`
 
 /** How many things wait for this parent, for the number next to Home. */
 const waitingFor = async (admin: number) =>
@@ -68,6 +79,7 @@ export function readingRoutes(app: FastifyInstance) {
       trialEnds: (parent && request.family.trialEnds) || null,
       license: parent && config.manyFamilies ? { status: request.family.status, contact } : null,
       shares: shares.v,
+      cheers: await cheersFor(pool, request.user.id),
       minutes_shares: shares.mv,
       settings: {
         chores: set.chores,
@@ -112,8 +124,8 @@ export function readingRoutes(app: FastifyInstance) {
         filter = 'all',
         before = null,
       } = request.query as { search?: string; filter?: string; before?: number }
-      const cols = `q.id, q.title, q.category, q.state, q.result, q.closes_at, q.chores, q.not_approved, ${NEEDS} as needs`
-      const match = `strpos(lower(q.title), lower($2)) > 0 and (
+      const cols = `q.id, q.title, q.category, q.state, q.result, q.closes_at, q.chores, q.private, q.about_id, q.not_approved, ${BET_ON} as bets, ${BACKED} as backers, ${NEEDS} as needs`
+      const match = `${MAY_SEE} and strpos(lower(q.title), lower($2)) > 0 and (
         $3='all'
         or ($3='open' and q.state='OPEN')
         or ($3='done' and q.state in ('PAID','VOID'))
@@ -122,6 +134,8 @@ export function readingRoutes(app: FastifyInstance) {
             where m.question_id=q.id and p.user_id=$1 and p.yes+p.yes_held+p.no+p.no_held>0)
           or exists (select 1 from orders o join markets m on m.id=o.market_id
             where m.question_id=q.id and o.user_id=$1 and o.status='open')
+          or exists (select 1 from bets b where b.question_id=q.id and b.user_id=$1)
+          or exists (select 1 from backings b where b.question_id=q.id and b.parent_id=$1)
           or exists (select 1 from settlements s where s.question_id=q.id and s.user_id=$1))))`
       const page = await all(
         pool,
@@ -151,10 +165,12 @@ export function readingRoutes(app: FastifyInstance) {
   app.get('/api/questions/:id', { schema: params }, async request => {
     const question = await one(
       pool,
-      `select q.*, ab.name about, c.name creator, s.name resolver, v.name reviewer, ${NEEDS} as needs
+      `select q.*, ab.name about, c.name creator, s.name resolver, v.name reviewer, ${BET_ON} as bets, ${BACKED} as backers, ${NEEDS} as needs,
+        (select json_build_object('outcome', min(outcome), 'amount', sum(amount), 'pays', sum(pays)) from bets
+          where question_id=q.id and user_id=$1 having count(*)>0) as bet
         from questions q join users c on c.id=q.creator_id
         join users s on s.id=q.resolver_id join users v on v.id=q.reviewer_id
-          left join users ab on ab.id=q.about_id where q.id=$2`,
+          left join users ab on ab.id=q.about_id where q.id=$2 and ${MAY_SEE}`,
       [request.user.id, id(request)],
     )
     if (!question) throw new Oops('Bet not found.', 404)

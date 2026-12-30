@@ -48,15 +48,6 @@ export const addStarter = (admin: number | null, marketId: number, anchor: numbe
     return market.question_id as number
   })
 
-/** The usual starter trader for a Yes or No question, added by the app itself. */
-export const addStarterFor = async (question: number) =>
-  addStarter(
-    null,
-    (await one(pool, 'select id from markets where question_id=$1', [question])).id,
-    50,
-    200 * USD,
-  )
-
 /** Keep one offer on each side. Its price moves against whatever it has been buying. */
 export async function runStarters(): Promise<number[]> {
   const changed: number[] = []

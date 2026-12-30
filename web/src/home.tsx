@@ -3,6 +3,7 @@ import { Avatar } from './avatar.tsx'
 import { Todo } from './assign.tsx'
 import { MyBadges } from './badges.tsx'
 import { Party } from './jar.tsx'
+import { LostBucket } from './bet.tsx'
 import { BankSummary, inBank } from './bank-summary.tsx'
 import { zone } from './chores.tsx'
 import { amt, day, mins, stateName, USD, useData } from './lib.ts'
@@ -21,7 +22,11 @@ export function Home({ me }: { me: any }) {
   const saved = bank.data.savings.on ? inBank(bank.data).total : 0
   const inBets = me.minutes_shares + me.minutes_hold
   const needs = (all.data?.questions ?? []).filter((question: any) => question.needs)
-  const open = (bets.data?.questions ?? []).filter((q: any) => !isDone(q) && !q.needs)
+  const mine = new Set((bets.data?.questions ?? []).map((q: any) => q.id))
+  // A bet a parent backed shows up even before they bet on it.
+  const open = (all.data?.questions ?? []).filter(
+    (q: any) => !isDone(q) && !q.needs && (mine.has(q.id) || (q.about_id === me.id && q.backers.length)),
+  )
   return (
     <>
       <Party user={me.id} streak={chores.data.streak} jar={chores.data.jar} given={chores.data.badges} />
@@ -66,7 +71,7 @@ export function Home({ me }: { me: any }) {
           </a>
         </section>
       )}
-      <Bets title="Needs your answer" items={needs} />
+      <Bets me={me.id} title="Needs your answer" items={needs} />
       {chores.data.todo.length > 0 ? (
         <Todo items={chores.data.todo} done={chores.reload} />
       ) : (
@@ -80,7 +85,8 @@ export function Home({ me }: { me: any }) {
       {bank.data.savings.on && <BankSummary data={bank.data} />}
       <NextReward rewards={chores.data.rewards} prices={chores.data.prices} have={me.minutes} />
       <MyBadges s={chores.data.streak} given={chores.data.badges} />
-      <Bets title="Your bets" items={open} />
+      <Bets me={me.id} title="Your bets" items={open} />
+      <LostBucket me={me} />
     </>
   )
 }
@@ -113,7 +119,7 @@ function NextReward({ rewards, prices, have }: { rewards: any[]; prices: any; ha
   )
 }
 
-function Bets({ title, items }: { title: string; items: any[] }) {
+function Bets({ me, title, items }: { me: number; title: string; items: any[] }) {
   if (!items.length) return null
   return (
     <section>
@@ -124,6 +130,13 @@ function Bets({ title, items }: { title: string; items: any[] }) {
             <span>
               {question.title}
               <small>{stateName(question)}</small>
+              {question.about_id === me &&
+                !isDone(question) &&
+                question.backers.map((b: any) => (
+                  <small key={b.id}>
+                    💪 {b.name} believes in you: +{amt(b.amount, true)}
+                  </small>
+                ))}
             </span>
             <b>{headline(question)}</b>
           </a>

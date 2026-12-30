@@ -59,12 +59,13 @@ export function Waiting({
       />
       {data.selfBets.length > 0 && (
         <section>
-          <h2>Bets on themselves to approve</h2>
+          <h2>Bets to approve</h2>
           <div className="card">
             {data.selfBets.map((bet: any) => (
               <div className="line" key={bet.id}>
                 <span>
-                  {bet.about}: <a href={`#/q/${bet.id}`}>{bet.title}</a>
+                  {bet.creator}: <a href={`#/q/${bet.id}`}>{bet.title}</a>{' '}
+                  {bet.private && <span className="tag">Private</span>}
                   <small>
                     Could lose up to {mins(bet.max_stake)}. {bet.resolver} decides the result. Open until{' '}
                     {when(bet.closes_at)}

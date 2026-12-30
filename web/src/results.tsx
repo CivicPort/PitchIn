@@ -55,12 +55,7 @@ export function Results({ me }: { me: any }) {
                 )}
               </p>
             ) : net > 0 ? (
-              <p>
-                {family.starters < 0
-                  ? 'Those minutes came from people who lost, or from the starter trader.'
-                  : 'Those minutes came from people who lost them, and they did chores to earn them.'}{' '}
-                Winning before does not make the next bet safer.
-              </p>
+              <p>Winning before does not make the next bet safer.</p>
             ) : (
               <p>All that betting, and you have the same minutes as if you had not bet.</p>
             )}
@@ -79,16 +74,16 @@ export function Results({ me }: { me: any }) {
                 </>
               )}
             </dl>
-            <p>Betting made no new minutes. It only moved them from one person to another.</p>
+            <p>What was lost is gone. Nobody did a chore for the minutes that were won.</p>
           </section>
         </div>
       )}
       <section className="card panel lesson">
         <h2>What real betting adds</h2>
         <p>
-          Here nobody took a cut. Betting companies keep part of the money, so their customers lose more than
-          they win when you add everyone up. The longer someone plays, the more likely they are to be behind.
-          But as you may have noticed when you bet on yourself you can always win.
+          Here a right answer paid fairly. Betting companies pay less than that, so their customers lose more
+          than they win when you add everyone up. The longer someone plays, the more likely they are to be
+          behind. But as you may have noticed when you bet on yourself you can always win.
         </p>
       </section>
       <section className="card panel control">

@@ -96,7 +96,20 @@ export async function results(db: Db, user: number) {
       coalesce(sum(net) filter (where is_bot),0)::bigint starters
       from (select user_id, sum(net) net from (${nets}) n group by 1) p join users u on u.id=p.user_id`,
   )
-  return { ...mine, own, bet: totals.bet, earned: earned.n, family, rewards: await listOf(db, 'rewards') }
+  const plain = await one(
+    db,
+    `select coalesce(sum(b.amount),0)::bigint bet from bets b join questions q on q.id=b.question_id
+      where b.user_id=$1 and b.status<>'open' and q.about_id is distinct from $1`,
+    [user],
+  )
+  return {
+    ...mine,
+    own,
+    bet: totals.bet + plain.bet,
+    earned: earned.n,
+    family,
+    rewards: await listOf(db, 'rewards'),
+  }
 }
 
 /** What someone lost in one market overall, from the ledger, so shares sold at a loss count too. */
