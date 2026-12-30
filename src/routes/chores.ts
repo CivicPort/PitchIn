@@ -5,6 +5,8 @@ import { pool } from '../db.ts'
 import * as badges from '../family-badges.ts'
 import * as jar from '../jar.ts'
 import { changed } from '../live.ts'
+import { lastWeek } from '../fund.ts'
+import { canPledge, familyLoans, loanTerms, myLoan } from '../loans.ts'
 import { currentPrices } from '../prices.ts'
 import * as questions from '../questions.ts'
 import * as raises from '../raises.ts'
@@ -19,6 +21,12 @@ export function choreRoutes(app: FastifyInstance) {
       badges: await badges.myFamilyBadges(pool, request.user.id),
       prices: await currentPrices(pool),
       raises: await raises.myRaises(pool, request.user.id),
+      borrowing: {
+        ...(await loanTerms(pool)),
+        funds: await lastWeek(pool, request.user.id),
+        pledges: await canPledge(pool, request.user.id),
+      },
+      loan: await myLoan(pool, request.user.id),
       ...(await jar.currentJar(pool)),
       streak: await jar.myStreak(pool, request.user.id, (request.query as { tz?: string }).tz ?? 'UTC'),
     }),
@@ -62,6 +70,7 @@ export function choreRoutes(app: FastifyInstance) {
   app.get('/api/admin/chores', { preHandler: admin }, async () => ({
     ...(await chores.adminChores(pool)),
     raises: await raises.waitingRaises(pool),
+    loans: await familyLoans(pool),
     badges: await badges.familyBadges(pool),
     badgesGiven: await badges.givenLately(pool),
     ...(await jar.currentJar(pool)),

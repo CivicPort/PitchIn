@@ -1,12 +1,14 @@
 // The super admin's page, at /platform. It is built apart from the family app and shares only its look.
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { api, when, useAction } from './lib.ts'
+import { api, useAction, useRoute, when } from './lib.ts'
 import { Err, Field, Switch } from './parts.tsx'
+import { Users } from './platform-users.tsx'
 import './style.css'
 
 const STATUS: Record<string, string> = {
   trial: 'Trial',
+  ended: 'Trial ended',
   active: 'Active',
   overdue: 'Overdue',
   paused: 'Paused',
@@ -16,7 +18,24 @@ const date = (d: string) =>
   new Date(d).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
 const people = (n: number) => (n === 1 ? '1 person' : `${n} people`)
 
+const PAGES = [
+  ['/', 'Families'],
+  ['/users', 'Users'],
+  ['/settings', 'Settings'],
+  ['/log', 'Activity'],
+]
+/** What to show: a trial that is past its date is over, though its status still says trial. */
+const stateOf = (f: any): string =>
+  f.status === 'trial' && f.trial_ends_at && Date.parse(f.trial_ends_at) <= Date.now() ? 'ended' : f.status
+const DAY = 86_400_000
+/** As a date box wants it, in the super admin's own time zone. */
+const forInput = (d: Date) =>
+  [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-')
+/** The last moment of that day, so the family can use all of it. */
+const endOfDay = (typed: string) => new Date(`${typed}T23:59:59`).toISOString()
+
 function Page() {
+  const route = useRoute()
   const [data, setData] = useState<any>() // null when nobody is signed in
   const [error, setError] = useState('')
   const reload = useCallback(async () => {
@@ -47,6 +66,7 @@ function Page() {
       </main>
     )
   if (!data) return <SignIn done={reload} />
+  const page = PAGES.some(([path]) => path === route) ? route : '/'
   const families = data.families.filter((f: any) => !f.deleted_at)
   const deleted = data.families.filter((f: any) => f.deleted_at)
   return (
@@ -54,18 +74,36 @@ function Page() {
       <header>
         <div className="bar">
           <span className="logo">Pitch In</span>
+          <nav>
+            {PAGES.map(([path, title]) => (
+              <a key={path} href={`#${path}`} aria-current={path === page ? 'page' : undefined}>
+                {title}
+              </a>
+            ))}
+          </nav>
           <span className="bal">Super admin</span>
         </div>
       </header>
       <main>
         <Err>{error}</Err>
-        <Families families={families} reload={reload} />
-        <div className="cols even">
-          <AddFamily reload={reload} />
-          <SignUps on={data.signups} reload={reload} />
-        </div>
-        {deleted.length > 0 && <Deleted families={deleted} reload={reload} />}
-        <Log lines={data.log} />
+        {page === '/users' ? (
+          <Users mail={!!data.mail} />
+        ) : page === '/settings' ? (
+          <>
+            <h1>Settings</h1>
+            <div className="cols even">
+              <SignUps on={data.signups} reload={reload} />
+              <Mail mail={data.mail} />
+            </div>
+          </>
+        ) : page === '/log' ? (
+          <Log lines={data.log} />
+        ) : (
+          <>
+            <Families families={families} reload={reload} />
+            {deleted.length > 0 && <Deleted families={deleted} reload={reload} />}
+          </>
+        )}
       </main>
       <footer>
         Signed in as {data.admin}.{' '}
@@ -145,41 +183,55 @@ function SignIn({ done }: { done: () => Promise<void> }) {
 function Families({ families, reload }: { families: any[]; reload: () => Promise<void> }) {
   const [find, setFind] = useState('')
   const [only, setOnly] = useState('')
+  const [adding, setAdding] = useState(false)
+  const many = families.length > 5 // fewer than that are easy to see at once
   const shown = families.filter(
     f =>
-      (!only || f.status === only) &&
-      `${f.name} ${f.email ?? ''}`.toLowerCase().includes(find.trim().toLowerCase()),
+      !many ||
+      ((!only || stateOf(f) === only) &&
+        `${f.name} ${f.email ?? ''}`.toLowerCase().includes(find.trim().toLowerCase())),
   )
   const counts = Object.keys(STATUS)
-    .map(s => [s, families.filter(f => f.status === s).length] as const)
+    .map(s => [s, families.filter(f => stateOf(f) === s).length] as const)
     .filter(([, n]) => n)
   return (
     <>
-      <h1>Families</h1>
-      <p className="mute">
-        {families.length
-          ? `${families.length} in total: ${counts.map(([s, n]) => `${n} ${STATUS[s].toLowerCase()}`).join(', ')}.`
-          : 'There are no families yet. Add the first one below.'}
-      </p>
+      <div className="titled">
+        <h1>Families</h1>
+        {!adding && (
+          <button className="b" onClick={() => setAdding(true)}>
+            Add a family
+          </button>
+        )}
+      </div>
+      {adding && <AddFamily reload={reload} close={() => setAdding(false)} />}
+      {!families.length && !adding && <p className="mute">There are no families yet.</p>}
+      {families.length > 1 && (
+        <p className="mute">
+          {families.length} in total: {counts.map(([s, n]) => `${n} ${STATUS[s].toLowerCase()}`).join(', ')}.
+        </p>
+      )}
       {families.length > 0 && (
         <>
-          <div className="filters">
-            <input
-              type="search"
-              placeholder="Search by name or email"
-              aria-label="Search families"
-              value={find}
-              onChange={e => setFind(e.target.value)}
-            />
-            <select aria-label="Status" value={only} onChange={e => setOnly(e.target.value)}>
-              <option value="">Any status</option>
-              {Object.entries(STATUS).map(([s, t]) => (
-                <option key={s} value={s}>
-                  {t}
-                </option>
-              ))}
-            </select>
-          </div>
+          {many && (
+            <div className="filters">
+              <input
+                type="search"
+                placeholder="Search by name or email"
+                aria-label="Search families"
+                value={find}
+                onChange={e => setFind(e.target.value)}
+              />
+              <select aria-label="Status" value={only} onChange={e => setOnly(e.target.value)}>
+                <option value="">Any status</option>
+                {Object.entries(STATUS).map(([s, t]) => (
+                  <option key={s} value={s}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="card">
             {shown.map(f => (
               <FamilyRow key={f.id} family={f} reload={reload} />
@@ -193,6 +245,8 @@ function Families({ families, reload }: { families: any[]; reload: () => Promise
 }
 
 function FamilyRow({ family: f, reload }: { family: any; reload: () => Promise<void> }) {
+  const state = stateOf(f)
+  const left = f.trial_ends_at ? Math.floor((Date.parse(f.trial_ends_at) - Date.now()) / DAY) : 0
   return (
     <details className="fam">
       <summary>
@@ -200,13 +254,25 @@ function FamilyRow({ family: f, reload }: { family: any; reload: () => Promise<v
           <b>{f.name}</b>
           <small>
             {people(f.people)}, signed up {date(f.created_at)}
+            {f.status === 'trial' && (
+              <>
+                <br />
+                {state === 'ended'
+                  ? `Trial ended ${date(f.trial_ends_at)}`
+                  : f.trial_ends_at
+                    ? `Trial ends ${date(f.trial_ends_at)}, ${left < 1 ? 'less than a day' : left === 1 ? '1 day' : `${left} days`} left`
+                    : 'Trial has no end date'}
+              </>
+            )}
           </small>
         </span>
-        <span className={`state ${f.status}`}>{STATUS[f.status]}</span>
+        <span className={`state ${state}`}>{STATUS[state]}</span>
       </summary>
       <div className="famedit">
-        <p className="mute">{f.email ? `Parent's email: ${f.email}` : 'No email address.'}</p>
-        <StatusForm key={f.status + f.note} family={f} reload={reload} />
+        <div className="pair">
+          <StatusForm key={f.status + f.note + f.trial_ends_at} family={f} reload={reload} />
+          <EmailForm key={f.email} family={f} reload={reload} />
+        </div>
         {f.people === 0 && <SetupCode family={f} />}
         {!f.first && <Delete family={f} reload={reload} />}
       </div>
@@ -214,31 +280,92 @@ function FamilyRow({ family: f, reload }: { family: any; reload: () => Promise<v
   )
 }
 
-function StatusForm({ family: f, reload }: { family: any; reload: () => Promise<void> }) {
-  const [status, setStatus] = useState<string>(f.status)
-  const [note, setNote] = useState<string>(f.note)
+/** Password links for this family's parents go to this address, so it has to be right. */
+function EmailForm({ family: f, reload }: { family: any; reload: () => Promise<void> }) {
+  const [email, setEmail] = useState<string>(f.email ?? '')
   const action = useAction()
-  const stops = status === 'paused' || status === 'canceled'
-  const dirty = status !== f.status || note !== f.note
   return (
     <form
       onSubmit={e => {
         e.preventDefault()
         void action.run(async () => {
-          await api(`/platform/families/${f.id}`, { status, note }, 'PUT')
+          await api(`/platform/families/${f.id}/email`, { email }, 'PUT')
+          await reload()
+        })
+      }}
+    >
+      <Field label="Parent's email" hint="Password links go here, so be sure it is really theirs">
+        <input type="email" value={email} maxLength={200} onChange={e => setEmail(e.target.value)} />
+      </Field>
+      <Err>{action.error}</Err>
+      {email.trim() !== (f.email ?? '') && (
+        <button className="b" disabled={action.busy}>
+          Save email
+        </button>
+      )}
+    </form>
+  )
+}
+
+function StatusForm({ family: f, reload }: { family: any; reload: () => Promise<void> }) {
+  const [status, setStatus] = useState<string>(f.status)
+  const [note, setNote] = useState<string>(f.note)
+  const endsNow = f.trial_ends_at ? forInput(new Date(f.trial_ends_at)) : ''
+  const [ends, setEnds] = useState(endsNow)
+  const action = useAction()
+  const stops = status === 'paused' || status === 'canceled'
+  const moved = status === 'trial' && ends !== endsNow
+  const dirty = status !== f.status || note !== f.note || moved
+  const inDays = (days: number) => setEnds(forInput(new Date(Date.now() + days * DAY)))
+  return (
+    <form
+      onSubmit={e => {
+        e.preventDefault()
+        void action.run(async () => {
+          const trialEnds = moved ? { trialEnds: ends ? endOfDay(ends) : null } : {}
+          await api(`/platform/families/${f.id}`, { status, note, ...trialEnds }, 'PUT')
           await reload()
         })
       }}
     >
       <Field label="Status">
         <select value={status} onChange={e => setStatus(e.target.value)}>
-          {Object.entries(STATUS).map(([s, t]) => (
-            <option key={s} value={s}>
-              {t}
-            </option>
-          ))}
+          {Object.entries(STATUS)
+            .filter(([s]) => s !== 'ended') // that follows from the date
+            .map(([s, t]) => (
+              <option key={s} value={s}>
+                {t}
+              </option>
+            ))}
         </select>
       </Field>
+      {status === 'trial' && (
+        <>
+          <Field
+            label="Last day of the trial"
+            hint="After this day the family is paused, with all data kept. Leave it empty for no end."
+          >
+            <input
+              type="date"
+              value={ends}
+              min={forInput(new Date())}
+              onChange={e => setEnds(e.target.value)}
+            />
+          </Field>
+          <div className="quick">
+            {[14, 30, 90].map(days => (
+              <button key={days} type="button" className="link" onClick={() => inDays(days)}>
+                {days} days from today
+              </button>
+            ))}
+            {ends && (
+              <button type="button" className="link" onClick={() => setEnds('')}>
+                No end
+              </button>
+            )}
+          </div>
+        </>
+      )}
       {stops && (
         <>
           <p className="mute">
@@ -348,34 +475,47 @@ const Panel = ({ title, children }: { title: string; children: ReactNode }) => (
   </div>
 )
 
-function AddFamily({ reload }: { reload: () => Promise<void> }) {
+function AddFamily({ reload, close }: { reload: () => Promise<void>; close: () => void }) {
   const action = useAction()
   const [made, setMade] = useState<any>()
+  if (made)
+    return (
+      <Panel title={`${made.name} is ready`}>
+        <Code {...made} />
+        <button className="b alt" onClick={close}>
+          Done
+        </button>
+      </Panel>
+    )
   return (
     <Panel title="Add a family">
-      {made && <Code {...made} />}
       <form
         onSubmit={e => {
           e.preventDefault()
-          const form = e.currentTarget
-          const typed = Object.fromEntries(new FormData(form))
+          const typed = Object.fromEntries(new FormData(e.currentTarget))
           void action.run(async () => {
             setMade(await api('/platform/families', typed))
-            form.reset()
             await reload()
           })
         }}
       >
-        <Field label="Family name" hint="Everyone types it to log in, like smith-home.">
-          <input name="name" required maxLength={40} autoCapitalize="none" spellCheck={false} />
-        </Field>
-        <Field label="Parent's email" hint="Optional">
-          <input name="email" type="email" maxLength={200} />
-        </Field>
+        <div className="pair">
+          <Field label="Family name" hint="Everyone types it to log in, like smith-home">
+            <input name="name" required autoFocus maxLength={40} autoCapitalize="none" spellCheck={false} />
+          </Field>
+          <Field label="Parent's email" hint="Optional, for password links">
+            <input name="email" type="email" maxLength={200} />
+          </Field>
+        </div>
         <Err>{action.error}</Err>
-        <button className="b alt" disabled={action.busy}>
-          Add
-        </button>
+        <div className="btns">
+          <button className="b" disabled={action.busy}>
+            Add
+          </button>
+          <button type="button" className="b alt" onClick={close}>
+            Never mind
+          </button>
+        </div>
       </form>
     </Panel>
   )
@@ -402,6 +542,46 @@ function SignUps({ on, reload }: { on: boolean; reload: () => Promise<void> }) {
         }
       />
       <Err>{action.error}</Err>
+    </Panel>
+  )
+}
+
+function Mail({ mail }: { mail: { from: string; link: string } | null }) {
+  const action = useAction()
+  const [sent, setSent] = useState('')
+  return (
+    <Panel title="Email">
+      {mail ? (
+        <form
+          onSubmit={e => {
+            e.preventDefault()
+            const to = String(new FormData(e.currentTarget).get('to'))
+            void action.run(async () => {
+              setSent('')
+              await api('/platform/test-email', { to })
+              setSent(to)
+            })
+          }}
+        >
+          <p>
+            Parents can reset their password by email. Messages come from {mail.from}, and their links open{' '}
+            {mail.link}.
+          </p>
+          <Field label="Send a test to">
+            <input name="to" type="email" required maxLength={200} />
+          </Field>
+          <Err>{action.error}</Err>
+          {sent && <p role="status">Sent to {sent}. Check that it arrived, also in spam.</p>}
+          <button className="b alt" disabled={action.busy}>
+            Send a test
+          </button>
+        </form>
+      ) : (
+        <p>
+          Not set up, so parents cannot reset their password by email yet. On the server, copy{' '}
+          <code>mail.env.example</code> to <code>mail.env</code>, fill it in, and run <code>make up</code>.
+        </p>
+      )}
     </Panel>
   )
 }
@@ -440,21 +620,22 @@ function Deleted({ families, reload }: { families: any[]; reload: () => Promise<
 }
 
 function Log({ lines }: { lines: any[] }) {
-  if (!lines.length) return null
   return (
-    <details className="card panel past">
-      <summary>Every change</summary>
-      <div>
+    <>
+      <h1>Activity</h1>
+      <p className="mute">The last 100 changes made here.</p>
+      <div className="card">
         {lines.map(x => (
-          <div className="line flat" key={x.id}>
+          <div className="line" key={x.id}>
             <span>
               {x.what}
               <small>{[x.family, `by ${x.who}`, when(x.created_at)].filter(Boolean).join(', ')}</small>
             </span>
           </div>
         ))}
+        {!lines.length && <p className="padded">Nothing yet.</p>}
       </div>
-    </details>
+    </>
   )
 }
 

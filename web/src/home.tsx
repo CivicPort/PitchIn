@@ -49,6 +49,19 @@ export function Home({ me }: { me: any }) {
           )}
         </dl>
       </section>
+      {chores.data.loan?.status === 'open' && (
+        <section className="card panel next">
+          <h2>
+            You owe {amt(chores.data.loan.owed, true)} for {chores.data.loan.reward}
+            <small className="mute">
+              {chores.data.loan.overdue ? 'Overdue since' : 'Due'} {day(chores.data.loan.due_at)}
+            </small>
+          </h2>
+          <a className="b alt" href="#/chores">
+            Pay it back
+          </a>
+        </section>
+      )}
       <Bets title="Needs your answer" items={needs} />
       {chores.data.todo.length > 0 ? (
         <Todo items={chores.data.todo} done={chores.reload} />

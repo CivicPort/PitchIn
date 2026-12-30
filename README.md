@@ -31,7 +31,7 @@ people trading with each other means four accounts. The starter trader can stand
 In **House**, turn on **Chores instead of money**. New bets are then made in minutes, with no fees.
 
 - Everyone starts at 0 and earns minutes by doing chores. An admin confirms each one.
-- A winning share pays 1 minute. Losing costs minutes already earned, so nobody ends up owing chores.
+- A winning share pays 1 minute. Losing costs minutes already earned, so nobody ends up owing chores because of a bet.
 - Minutes can be spent on rewards, such as skipping a chore. The admin sets both lists in **House**. An admin taps **Redeemed** once a reward is given. Rewards ticked **Automatic** are redeemed right away.
 - An admin can give a chore to someone in **House**, or tick some chores and people and press **Randomize**, which deals them out so everyone gets about the same minutes. It shows on their **Chores** page with a **Complete** button. If the admin picks **Not done**, it goes back on their list.
 - The family jar is a shared goal, such as pizza night. An admin starts it in **House** and people put minutes in. Cancelling it gives everyone their minutes back.
@@ -85,9 +85,19 @@ Anyone can also **ask for a raise** on the **Chores** page. They pick a chore, s
 
 **Rising prices** is one more switch there, to teach inflation. While it is on, every reward costs a little more each month (3% unless changed), starting a month after it is turned on. The **Bank** page then compares what minutes grow to with what a reward will cost, so people can see when saving falls behind. Turning it off puts rewards back at the prices you set.
 
+**Borrowing** is a switch there too, and starts off. Anyone can ask for a loan for a reward. Someone who has enough can borrow too and keep their own minutes invested, and sees the loan next to what each fund did last week:
+
+- They put in part of the price first (20% unless changed), and see what the loan will cost before they ask.
+- An admin approves each loan. Nothing is taken before that. A yes takes the down payment and hands over the reward.
+- Interest (10% a week unless changed) is added each week to what is still owed. Like a real loan, it goes on until the loan is paid. A switch, off at first, stops it at half of what was borrowed.
+- Half of every chore pays the loan back, and people can pay early.
+- It has a due date (4 weeks unless changed). After it, a late fee (5 minutes unless changed, 0 for none) is added once. While a loan is overdue, all chore minutes go to it, and that person cannot get rewards or bet.
+- Collateral is an advanced switch, off at first. Instead of a down payment, someone can promise savings or a whole bond (1 × the loan unless changed) or fund shares (1.5 × unless changed, because prices fall). An admin can set both from 1 to 3. What is promised stays locked and keeps growing. A promised bond that ends first moves what the loan needs into savings, still locked. If the loan is late, the promise pays as much as it can, and the rest is still owed.
+- An admin can take minutes off a loan, or forgive all of it. One loan at a time, up to 60 minutes unless changed. Borrowed minutes never reach the wallet, so nobody can bet or save them.
+
 ## Many families in one copy
 
-This is off by default, and the home version does not need it. Turned on with `FAMILIES=many make up`, one copy holds many families. Each has its own tables, and people also type their family's name when they log in. The super admin manages them at `/platform`, which shows each family's name, email, sign-up date, status and number of people, and never what is inside. To make a super admin, or to reset their password, run the last command below and use the code on that page within an hour. Commands for the server:
+This is off by default, and the home version does not need it. Turned on with `FAMILIES=many make up`, one copy holds many families. Each has its own tables, and people also type their family's name when they log in. The super admin manages them at `/platform`, which shows each family's name, email, sign-up date, status and number of people, and the parents' names. It never shows kids' names or what is inside. A trial can have a last day, after which the family is paused with its data kept. To make a super admin, or to reset their password, run the last command below and use the code on that page within an hour. Commands for the server:
 
 ```sh
 node src/families.ts add smith-home   # prints a setup code for the family's first admin
@@ -97,6 +107,18 @@ node src/platform.ts admin alex       # prints a code for a super admin named al
 ```
 
 The setting stays on for later `make up` runs. With only one family, `FAMILIES= make up` turns it off again. Data that was used at home becomes the first family, named `home`. Once there are more families, the app refuses to start without `FAMILIES=many`, so none is hidden by mistake. The design and what comes next are in [docs/FAMILIES.md](docs/FAMILIES.md).
+
+## Forgotten passwords
+
+- **Kids:** a parent opens **House**, then **People**, and taps **New password** next to the kid's name.
+- **Parents, with many families in one copy:** they tap **Forgot your password?** and get a link at their family's email address, which is set in **House**, **Settings**. For this, copy `mail.env.example` to `mail.env`, fill in what your email provider gives you, and run `make up`. Then send yourself a test from `/platform`, **Settings**. `mail.env` holds a password and stays out of git.
+- **Anyone, from the server:** this prints a link. Leave the family out at home.
+
+```sh
+kubectl --context kind-pitchin -n pitchin exec deploy/worker -c worker -- node src/reset.ts Alex smith-home
+```
+
+Every link works once, for an hour, and logs that person out everywhere else.
 
 ## Letting the family sign up
 
@@ -185,11 +207,13 @@ flowchart TB
 | `src/questions.ts` | Creating, closing, settling and voiding markets |
 | `src/chores.ts` | Playing for chores: who owes what, and confirming it |
 | `src/bank.ts`, `src/bonds.ts`, `src/fund.ts` | The Bank: savings, bonds and the three funds |
+| `src/loans.ts` | Borrowing for a reward, interest and paying it back |
 | `src/raises.ts` | Asking for a chore to pay more |
 | `src/prices.ts` | Rising reward prices |
 | `src/real-market.ts` | Looking up the real market, only when an admin chose that |
 | `src/starter.ts` | The optional automatic trader |
 | `src/family-badges.ts` | Badges parents make and give |
+| `src/reset.ts`, `src/mail.ts` | Choosing a new password, and sending email |
 | `src/platform.ts` | The super admin's side, when one copy holds many families |
 | `src/families.ts` | The list of families, when one copy holds many |
 | `src/worker.ts` | Closing times, payouts and the hourly ledger check |

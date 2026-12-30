@@ -51,7 +51,9 @@ Limits of that test: it did not go past 200 families. The role protects against 
 - The first super admin is made with a command on the server, never by whoever signs up first.
 - For each family it shows the family name, sign-up date, number of people, and status: trial, active, overdue, paused or canceled.
 - It can change a status by hand, pause a family, and delete a family after its name is typed. A deleted family can be brought back for 30 days, then it is erased for good. This takes the place of a separate backup of that family.
-- It does not show kids' names, chores, balances or bets.
+- A trial can have a last day. After it the family is paused like any other: its data is kept, and changing the date or the status brings it back. Parents see a notice in the last week. Without a date a trial does not end.
+- A Users page lists the parents in each family, and can sign one out on every device. Kids are only counted.
+- It does not show kids' names, or anyone's chores, balances or bets.
 - A log records every change a super admin makes.
 - A parent can sign up a new family and gives an email address, for billing and getting back in. Kids never give one.
 - A paused family keeps all its data. Parents see why, and kids see "Ask a parent".
@@ -77,6 +79,5 @@ These are outside steps 1 and 2:
 - Legal advice on children's privacy. In the US, COPPA covers kids under 13 and can require a parent's consent.
 - Advice on how betting features aimed at kids are treated by law and by payment providers, even with no real money. Betting could be off for new families.
 - Public hosting with HTTPS, and backups kept somewhere else.
-- Password reset by email for parents.
 - Two-step sign-in for the super admin.
 - An outside security review.

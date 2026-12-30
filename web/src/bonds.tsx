@@ -71,20 +71,24 @@ export function Bonds({ me, bonds, done }: { me: any; bonds: any; done: () => Pr
                   , at {bond.rate}% a month
                 </small>
               </span>
-              <button
-                className="b alt"
-                disabled={cashing.busy}
-                aria-label={`Cash in the bond of ${amt(bond.amount, true)} early`}
-                onClick={() => {
-                  if (confirm(`Cash in early? You get back ${mins(bond.amount / USD)}, with no growth.`))
-                    void cashing.run(async () => {
-                      await api(`/bonds/${bond.id}/cash-in`, {})
-                      await done()
-                    })
-                }}
-              >
-                Cash in
-              </button>
+              {bond.promised ? (
+                <small>Promised for your loan</small>
+              ) : (
+                <button
+                  className="b alt"
+                  disabled={cashing.busy}
+                  aria-label={`Cash in the bond of ${amt(bond.amount, true)} early`}
+                  onClick={() => {
+                    if (confirm(`Cash in early? You get back ${mins(bond.amount / USD)}, with no growth.`))
+                      void cashing.run(async () => {
+                        await api(`/bonds/${bond.id}/cash-in`, {})
+                        await done()
+                      })
+                  }}
+                >
+                  Cash in
+                </button>
+              )}
             </div>
           ))}
           <Err>{cashing.error}</Err>

@@ -21,7 +21,7 @@ export const platform: pg.Pool = platformConnections
 /** Reaches the database without choosing a family, for health checks and messages between copies of the app. */
 export const anyFamily: pg.Pool = config.manyFamilies ? platformConnections : connections
 
-export type Family = { id: number; schema: string; status?: string; note?: string }
+export type Family = { id: number; schema: string; status?: string; note?: string; trialEnds?: Date | null }
 const current = new AsyncLocalStorage<Family>()
 /** Everything `work` does with the database happens in this family's own tables. */
 export const inFamily = <T>(family: Family, work: () => T): T => current.run(family, work)

@@ -3,13 +3,14 @@ import { randomInt } from 'node:crypto'
 import { USD } from './config.ts'
 import { all, lockNumber, one, Oops, pool, tx, type Db } from './db.ts'
 import { validZone } from './jar.ts'
+import { isOverdue, LATE, payForChore } from './loans.ts'
 import { PRICE_NOW } from './prices.ts'
 import { issue } from './users.ts'
 
 export const settings = (db: Db) =>
   one(
     db,
-    'select chores, betting, self_only, bet_cap, bank, bonds, fund, inflation from play_settings',
+    'select chores, betting, self_only, bet_cap, bank, bonds, fund, inflation, borrowing from play_settings',
   ) as Promise<{
     chores: boolean
     betting: boolean
@@ -19,6 +20,7 @@ export const settings = (db: Db) =>
     bonds: boolean
     fund: boolean
     inflation: boolean
+    borrowing: boolean
   }>
 /** Checks that this part of the Bank is on, then lets one person make one move at a time. */
 export async function enterBank(db: Db, user: number, part: 'bank' | 'bonds' | 'fund') {
@@ -329,6 +331,7 @@ export const claimReward = (user: number, reward: number, seen?: number) =>
     if (!r) throw new Oops('Choose a reward from the list.')
     if (seen !== undefined && seen !== r.minutes)
       throw new Oops(`The price just changed to ${r.minutes} minutes. Check that you still want it.`, 409)
+    if (await isOverdue(db, user)) throw new Oops(LATE, 409)
     await issue(db, 'reward', user, -r.minutes * USD, true)
     await db.query('insert into reward_claims (user_id, name, minutes, status) values ($1,$2,$3,$4)', [
       user,
@@ -364,7 +367,7 @@ async function decide(
 export const decideDone = (admin: number, id: number, ok: boolean) =>
   tx(async db => {
     const x = await decide(db, 'chore_done', admin, id, ok ? 'confirmed' : 'declined')
-    if (ok) await issue(db, 'earned', x.user_id, x.minutes * USD, true)
+    if (ok) await payForChore(db, x.user_id, x.minutes)
     else
       await db.query(
         `update chore_done set status='assigned', sent_back=true where id=$1 and assigned_by is not null`,

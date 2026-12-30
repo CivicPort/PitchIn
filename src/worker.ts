@@ -7,6 +7,7 @@ import { allFamilies } from './families.ts'
 import { followMarket, moveFund } from './fund.ts'
 import { audit } from './ledger.ts'
 import { changed, flush, listen } from './live.ts'
+import { growLoans } from './loans.ts'
 import { eraseOld } from './platform.ts'
 import { raisePrices } from './prices.ts'
 import { stopBetting, tick } from './questions.ts'
@@ -24,7 +25,7 @@ async function work() {
   const markets = [...(await tick(pool)), ...(await stopBetting(pool)), ...(await runStarters())]
   changed(...markets)
   let busy = markets.length > 0
-  for (const pay of [raisePrices, payMonthlyGrowth, payEndedBonds, moveFund, followMarket])
+  for (const pay of [raisePrices, growLoans, payMonthlyGrowth, payEndedBonds, moveFund, followMarket])
     if (await pay()) {
       changed(0)
       busy = true

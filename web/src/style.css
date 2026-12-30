@@ -1457,7 +1457,7 @@ blockquote {
   display: grid;
   justify-items: start;
   gap: 16px;
-  max-width: 460px;
+  max-width: 860px;
   padding: 0 20px 20px;
 }
 .famedit form,
@@ -1485,10 +1485,16 @@ blockquote {
   background: var(--held);
   color: var(--heldink);
 }
+.state.ended,
 .state.paused,
 .state.canceled {
   background: var(--bad);
   color: #fff;
+}
+.quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
 }
 .made {
   padding: 12px 14px;
@@ -1607,4 +1613,108 @@ blockquote {
   .line select.perday {
     padding: 6px 22px 6px 6px;
   }
+}
+
+/* Borrowing for a reward. */
+.borrow {
+  display: grid;
+  gap: 12px;
+  margin: 4px 0 14px;
+  padding: 16px;
+  background: var(--bg);
+  border-radius: 14px;
+}
+.borrow .loancosts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+.borrow .loancosts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.borrow .loancosts dd {
+  margin: 0;
+  font-weight: 700;
+}
+.loan {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+}
+.loan form {
+  display: grid;
+  gap: 12px;
+  max-width: 380px;
+}
+.loan > button {
+  justify-self: start;
+}
+.loan progress {
+  width: 100%;
+}
+.late {
+  padding: 12px 14px;
+  background: #fdeae5;
+  border-radius: 12px;
+}
+.next h2 small {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.find {
+  margin-bottom: 16px;
+}
+
+/* The super admin's page */
+.titled {
+  display: flex;
+  margin-bottom: 16px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.titled + .card {
+  margin-bottom: 20px;
+}
+.pair {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 16px 24px;
+  align-items: start;
+}
+
+.borrow h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.borrow .loancosts dd small {
+  display: block;
+  font-weight: 400;
+  text-align: right;
+}
+
+.worth {
+  padding: 12px 14px;
+  background: #fff;
+  border-radius: 12px;
+}
+.worth summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+.worth[open] summary {
+  margin-bottom: 10px;
+}
+.worth .loancosts {
+  margin: 10px 0;
+}
+.worth p {
+  margin: 0;
 }

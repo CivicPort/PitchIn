@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, day, useAction, useData } from './lib.ts'
+import { owedAfter, roomToFall } from './loan-math.ts'
 import { Err, Field, Seg, Switch } from './parts.tsx'
 
 /** House, Bank tab: the Bank and what it offers. Each part keeps its own settings under its switch. */
 export function HouseBank({ me, done }: { me: any; done: () => Promise<void> }) {
   const { data, error, reload } = useData('/bank')
-  const { bank, bonds, fund, inflation } = me.settings
+  const { bank, bonds, fund, inflation, borrowing } = me.settings
   const saved = async () => {
     await reload()
     await done()
@@ -55,6 +56,38 @@ export function HouseBank({ me, done }: { me: any; done: () => Promise<void> }) 
         done={saved}
       >
         {data?.prices?.on && <InflationRate data={data} bank={bank} done={saved} />}
+      </Part>
+      <Part
+        label="Borrowing"
+        path="/admin/borrowing"
+        on={borrowing}
+        hint="People can ask for a loan to get a reward sooner. You approve each one, and chores pay it back with interest."
+        warning="Turn borrowing off? Requests are turned down. Loans people already have stop growing but are still paid back."
+        done={saved}
+      >
+        {data?.borrowing?.on && (
+          <>
+            <LoanTerms terms={data.borrowing} done={saved} />
+            <Part
+              label="Limit the interest"
+              path="/admin/loan-limit"
+              on={data.borrowing.capped}
+              hint="A safety net for new loans: interest stops at half of what was borrowed. When this is off, it goes on until the loan is paid, like a real loan."
+              warning="Turn the limit off? Interest on new loans goes on until they are paid."
+              done={saved}
+            />
+            <Part
+              label="Collateral (advanced)"
+              path="/admin/loan-collateral"
+              on={data.borrowing.collateral}
+              hint="For older kids. Instead of putting minutes in first, they can promise savings, a bond or fund shares. Those stay locked, and pay the loan if it is late."
+              warning="Turn collateral off? It is for new loans only. What is promised now stays promised."
+              done={saved}
+            >
+              <Cover terms={data.borrowing} done={saved} />
+            </Part>
+          </>
+        )}
       </Part>
       <Err>{error}</Err>
     </section>
@@ -150,7 +183,7 @@ function Part({
   hint: string
   warning: string
   done: () => Promise<void>
-  children: ReactNode
+  children?: ReactNode
 }) {
   const action = useAction()
   return (
@@ -251,6 +284,120 @@ function InflationRate({ data, bank, done }: { data: any; bank: boolean; done: (
   )
 }
 
+/** Like 1.5, meaning one and a half times the loan. Kept as a percentage. */
+const times = (typed: string) => {
+  const percent = Math.round(Number(typed.trim().replace(',', '.')) * 100)
+  return /^\d([.,]\d{1,2})?$/.test(typed.trim()) && percent >= 100 && percent <= 300 ? percent : null
+}
+/** How much collateral a loan needs. Less makes shares riskier to promise, and the note says how much. */
+function Cover({ terms, done }: { terms: any; done: () => Promise<void> }) {
+  const now = [terms.savings, terms.shares].map(percent => String(percent / 100))
+  const saved = now.join()
+  const [typed, setTyped] = useState(now)
+  useEffect(() => setTyped(saved.split(',')), [saved])
+  const [savings, shares] = typed.map(times)
+  const wrong = 'Enter 1 to 3, like 1.5'
+  const locks = (percent: number) => `To borrow 30, they lock ${Math.ceil((30 * percent) / 100)}`
+  return (
+    <RateForm
+      changed={typed.join() !== saved}
+      undo={() => setTyped(now)}
+      save={async () => {
+        if (savings === null || shares === null) throw new Error('Enter a number from 1 to 3, like 1.5.')
+        await api('/admin/loan-cover', { savings, shares }, 'PUT')
+        await done()
+      }}
+    >
+      <div className="rates">
+        <Rate
+          label="Savings or bond needed"
+          unit=" × loan"
+          value={typed[0]}
+          onChange={value => setTyped([value, typed[1]])}
+          note={savings === null ? wrong : locks(savings)}
+        />
+        <Rate
+          label="Fund shares needed"
+          unit=" × loan"
+          value={typed[1]}
+          onChange={value => setTyped([typed[0], value])}
+          note={shares === null ? wrong : locks(shares)}
+        />
+      </div>
+      {shares !== null && (
+        <p className="mute">
+          {roomToFall(shares) > 0
+            ? `Shares can fall ${roomToFall(shares)}% before they no longer cover what was borrowed.`
+            : 'If shares fall at all, they no longer cover what was borrowed.'}{' '}
+          A lower number is riskier. Changes are for new loans.
+        </p>
+      )}
+    </RateForm>
+  )
+}
+
+function LoanTerms({ terms, done }: { terms: any; done: () => Promise<void> }) {
+  const now = [terms.down, terms.interest, terms.most, terms.weeks, terms.late].map(String)
+  const saved = now.join()
+  const [typed, setTyped] = useState(now)
+  useEffect(() => setTyped(saved.split(',')), [saved])
+  const [down, interest, most] = [whole(typed[0], 90), whole(typed[1], 25), whole(typed[2], 600)]
+  const weeks = whole(typed[3], 12)
+  const late = typed[4].trim() === '0' ? 0 : whole(typed[4], 60)
+  const type = (i: number) => (value: string) => setTyped(typed.map((old, at) => (at === i ? value : old)))
+  const wrong = 'Enter a whole number'
+  return (
+    <RateForm
+      changed={typed.join() !== saved}
+      undo={() => setTyped(now)}
+      save={async () => {
+        if (down === null || down < 5) throw new Error('What they put in must be from 5 to 90%.')
+        if (interest === null) throw new Error('Interest must be from 1 to 25%.')
+        if (most === null || most < 5) throw new Error('The most to borrow must be from 5 to 600 minutes.')
+        if (weeks === null) throw new Error('The time to pay back must be from 1 to 12 weeks.')
+        if (late === null) throw new Error('The late fee must be from 0 to 60 minutes.')
+        await api('/admin/loan-terms', { down, interest, most, weeks, late }, 'PUT')
+        await done()
+      }}
+    >
+      <div className="rates">
+        <Rate
+          label="They put in first"
+          value={typed[0]}
+          onChange={type(0)}
+          note={down === null ? wrong : `${Math.ceil((down * 45) / 100)} minutes of a 45 minute reward`}
+        />
+        <Rate
+          label="Interest each week"
+          value={typed[1]}
+          onChange={type(1)}
+          note={interest === null ? wrong : `36 minutes become ${owedAfter(36, interest, 1)} after a week`}
+        />
+        <Rate label="Most to borrow" unit=" min" value={typed[2]} onChange={type(2)} note="At one time" />
+        <Rate
+          label="Time to pay back"
+          unit=" weeks"
+          value={typed[3]}
+          onChange={type(3)}
+          note="Then it is overdue"
+        />
+        <Rate
+          label="Late fee"
+          unit=" min"
+          value={typed[4]}
+          onChange={type(4)}
+          note={late === 0 ? 'No late fee' : 'Added once, when overdue'}
+        />
+      </div>
+      <p className="mute">
+        While a loan is overdue, all chore minutes go to it and that person cannot get rewards or bet. You can
+        always forgive a loan. Changes are for new loans. Nobody can bet or save borrowed minutes, because
+        they go straight to the reward.
+      </p>
+    </RateForm>
+  )
+}
+
 const LOCKS = [
   [1, 'one', '1 month'],
   [3, 'three', '3 months'],
@@ -297,18 +444,25 @@ function Rate({
   label,
   value,
   note,
+  unit = '%',
   onChange,
 }: {
   label: string
   value: string
   note: string
+  unit?: string
   onChange: (value: string) => void
 }) {
   return (
     <div>
       <Field label={label}>
         <span className="percent">
-          <input inputMode="numeric" value={value} onChange={e => onChange(e.target.value)} />%
+          <input
+            inputMode={unit.includes('×') ? 'decimal' : 'numeric'}
+            value={value}
+            onChange={e => onChange(e.target.value)}
+          />
+          {unit}
         </span>
       </Field>
       <small className="mute">{note}</small>

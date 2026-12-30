@@ -4,9 +4,10 @@ import { enterBank } from './chores.ts'
 import { USD } from './config.ts'
 import { all, one, Oops, tx, type Db } from './db.ts'
 import { closeFund } from './fund.ts'
+import { freePledges, pledged, pledges } from './loans.ts'
 import { issue } from './users.ts'
 
-const savedBy = async (db: Db, user: number) =>
+export const savedBy = async (db: Db, user: number) =>
   (await one(db, 'select coalesce(sum(amount),0)::bigint n from bank_moves where user_id=$1', [user]))
     .n as number
 
@@ -24,22 +25,25 @@ export async function myBank(db: Db, user: number) {
 export const putInBank = (user: number, minutes: number) =>
   tx(async db => {
     await enterBank(db, user, 'bank')
-    await issue(db, 'bank_in', user, -minutes * USD, true)
-    await db.query(`insert into bank_moves (user_id, kind, amount) values ($1,'in',$2)`, [
-      user,
-      minutes * USD,
-    ])
+    await payIn(db, user, minutes * USD)
   })
-/** Takes out whole minutes, or everything when minutes is null. */
+export async function payIn(db: Db, user: number, amount: number) {
+  await issue(db, 'bank_in', user, -amount, true)
+  await db.query(`insert into bank_moves (user_id, kind, amount) values ($1,'in',$2)`, [user, amount])
+}
+/** Takes out whole minutes, or everything when minutes is null. What is promised for a loan stays. */
 export const takeFromBank = (user: number, minutes: number | null) =>
   tx(async db => {
     await enterBank(db, user, 'bank')
-    const saved = await savedBy(db, user)
-    const amount = minutes === null ? saved : minutes * USD
-    if (amount < 1 || amount > saved) throw new Oops('You do not have that many minutes in the Bank.', 409)
+    const locked = await pledged(db, user, 'savings')
+    const free = Math.max(0, (await savedBy(db, user)) - locked)
+    const amount = minutes === null ? free : minutes * USD
+    if (locked && (amount < 1 || amount > free))
+      throw new Oops(`${locked / USD} minutes are promised for your loan. Pay it back first.`, 409)
+    if (amount < 1 || amount > free) throw new Oops('You do not have that many minutes in the Bank.', 409)
     await payOut(db, user, amount)
   })
-async function payOut(db: Db, user: number, amount: number) {
+export async function payOut(db: Db, user: number, amount: number) {
   await db.query(`insert into bank_moves (user_id, kind, amount) values ($1,'out',$2)`, [user, -amount])
   await issue(db, 'bank_out', user, amount, true)
 }
@@ -90,6 +94,7 @@ export const turnBank = (on: boolean) =>
       await db.query('update play_settings set bank=true, bank_paid_until=clock_timestamp()')
       return
     }
+    await freePledges(db, pledges)
     await closeBonds(db)
     await closeFund(db)
     const { now } = await one(db, 'select clock_timestamp() now')

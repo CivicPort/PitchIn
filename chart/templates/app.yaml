@@ -6,7 +6,9 @@ spec:
   strategy: { rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } }
   selector: { matchLabels: { app: app } }
   template:
-    metadata: { labels: { app: app, database: "yes" } }
+    metadata:
+      labels: { app: app, database: "yes" }
+      annotations: { mail: {{ .Values.mail | quote }} } # starts new ones when mail.env changes
     spec:
       {{- include "pitchin.pod" . | nindent 6 }}
       initContainers:

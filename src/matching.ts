@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { config, CENT, USD } from './config.ts'
 import { all, one, Oops, tx, type Db } from './db.ts'
 import { accountId, escrowOf, lockCash, Moves, post } from './ledger.ts'
+import { isOverdue, LATE } from './loans.ts'
 
 export type Act = 'buy' | 'sell'
 export type Side = 'Y' | 'N'
@@ -189,6 +190,8 @@ export const place = (order: NewOrder): Promise<Placed> =>
       throw new Oops('You can only bet on yourself now.', 403)
     if (user.paused && order.act === 'buy')
       throw new Oops('You have paused your own buying. You can still sell.', 403)
+    if (question.chores && order.act === 'buy' && (await isOverdue(db, order.userId)))
+      throw new Oops(LATE, 409)
 
     const moves = new Moves()
     const mine = cash.get(order.userId)!

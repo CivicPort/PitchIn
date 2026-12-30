@@ -363,6 +363,56 @@ await admin.call('/admin/bank', { on: true }, 'PUT')
   assert.deepEqual([now.raises[0].status, now.raises[0].reply], ['approved', 'Good point'])
   ok('asking for a raise')
 }
+await admin.call('/admin/borrowing', { on: true }, 'PUT')
+{
+  const borrower = await invited(admin, 'Borrower', 0)
+  const name = `Kite ${Date.now() % 1e6}`
+  await admin.call('/admin/rewards', { name, minutes: 200 })
+  const badge = `Start ${Date.now() % 1e6}`
+  await admin.call('/admin/badges', { name: badge, minutes: 150 })
+  const { id: badgeId } = (await admin.call('/admin/chores')).badges.find((b: any) => b.name === badge)
+  await admin.call(`/admin/badges/${badgeId}/give`, { userId: borrower.id })
+  const { id: rewardId } = (await borrower.call('/chores')).rewards.find((r: any) => r.name === name)
+  await assert.rejects(borrower.call('/admin/borrowing', { on: false }, 'PUT'), { status: 403 })
+  await assert.rejects(borrower.call('/loans', { rewardId, minutes: 200, down: 100 }), { status: 400 })
+  await borrower.call('/loans', { rewardId, minutes: 200, down: 140 })
+  const asked = (await admin.call('/admin/chores')).loans.find((l: any) => l.user_id === borrower.id)
+  await assert.rejects(borrower.call(`/admin/loans/${asked.id}`, { ok: true }), { status: 403 })
+  assert.equal(await min(borrower), 150) // nothing is taken before a parent says yes
+  await admin.call(`/admin/loans/${asked.id}`, { ok: true, reply: 'Have fun' })
+  const mine = async () => (await borrower.call('/chores')).loan
+  assert.deepEqual([await min(borrower), (await mine()).owed], [10, 60 * USD])
+  await sql(`update loans set next_interest_at=clock_timestamp() where id=${asked.id}`)
+  await until('the worker adds interest', async () => (await mine()).owed === 66 * USD)
+  await borrower.call('/loans/pay', { minutes: 6 })
+  assert.deepEqual([await min(borrower), (await mine()).owed], [4, 60 * USD])
+  await assert.rejects(borrower.call('/loans/pay', { minutes: null }), { status: 409 })
+  await sql(`update loans set due_at=clock_timestamp() where id=${asked.id}`)
+  assert.equal((await mine()).overdue, true)
+  await until('the worker adds the late fee', async () => (await mine()).owed === 65 * USD)
+  await admin.call('/admin/rewards', { name: `${name} tail`, minutes: 1 })
+  const tail = (await borrower.call('/chores')).rewards.find((r: any) => r.name === `${name} tail`)
+  const claim = () => borrower.call('/rewards/claim', { rewardId: tail.id, minutes: 1 })
+  await assert.rejects(claim(), { status: 409 })
+  await assert.rejects(borrower.call(`/admin/loans/${asked.id}/reduce`, { minutes: 5 }), { status: 403 })
+  await admin.call(`/admin/loans/${asked.id}/reduce`, { minutes: 5 })
+  assert.equal((await mine()).owed, 60 * USD)
+  await admin.call(`/admin/loans/${asked.id}/forgive`, {})
+  await claim()
+  assert.equal((await mine()).status, 'forgiven')
+  await admin.call('/admin/borrowing', { on: false }, 'PUT')
+  await balanced()
+  ok('borrowing for a reward')
+
+  await assert.rejects(borrower.call(`/admin/people/${sam.id}/password`, { password: 'test-only-new' }), {
+    status: 403,
+  })
+  await admin.call(`/admin/people/${borrower.id}/password`, { password: 'test-only-new' })
+  await assert.rejects(borrower.call('/me'), { status: 401 })
+  await borrower.call('/login', { family: borrower.family, name: borrower.name, password: 'test-only-new' })
+  assert.equal((await borrower.call('/me')).id, borrower.id)
+  ok('a parent gives someone a new password')
+}
 await admin.call('/admin/inflation', { on: true }, 'PUT')
 {
   const costs = async () => (await sam.call('/chores')).rewards.find((r: any) => r.id === skip.id).minutes

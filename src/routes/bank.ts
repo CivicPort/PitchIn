@@ -1,12 +1,13 @@
-// The Bank: savings, bonds and the funds. changed(0) names no market: it only tells open pages to refresh.
+// The Bank: savings, bonds and the funds, and borrowing for a reward. changed(0) names no market: it only tells open pages to refresh.
 import { type FastifyInstance, type FastifyRequest } from 'fastify'
 import * as bank from '../bank.ts'
 import * as bonds from '../bonds.ts'
 import { pool } from '../db.ts'
 import * as fund from '../fund.ts'
 import { changed } from '../live.ts'
+import * as loans from '../loans.ts'
 import * as prices from '../prices.ts'
-import { admin, body, id, input, int, params } from './shared.ts'
+import { admin, body, id, input, int, params, str } from './shared.ts'
 
 const minutes = int(1, 100_000)
 const minutesOrAll = { ...minutes, type: ['integer', 'null'] } // null means everything
@@ -15,7 +16,7 @@ const onOff = { on: { type: 'boolean' } }
 
 export function bankRoutes(app: FastifyInstance) {
   const add = (
-    method: 'POST' | 'PUT',
+    method: 'POST' | 'PUT' | 'DELETE',
     url: string,
     schema: object,
     run: (request: FastifyRequest) => Promise<unknown>,
@@ -38,6 +39,7 @@ export function bankRoutes(app: FastifyInstance) {
     bonds: await bonds.myBonds(pool, me(request)),
     fund: await fund.myFund(pool, me(request)),
     prices: await prices.currentPrices(pool),
+    borrowing: await loans.loanTerms(pool),
   }))
   add('POST', '/api/bank/in', body({ minutes }), r => bank.putInBank(me(r), input<any>(r).minutes))
   add('POST', '/api/bank/out', body({ minutes: minutesOrAll }), r =>
@@ -55,7 +57,50 @@ export function bankRoutes(app: FastifyInstance) {
   )
   add('POST', '/api/fund/orders/:id/cancel', params, r => fund.cancelFundOrder(me(r), id(r)))
 
+  const asked = {
+    ...{ rewardId: int(), minutes: int(1, 100_000), down: int(0, 100_000) },
+    ...{ pledge: { enum: loans.pledges }, bond: int() },
+  }
+  add('POST', '/api/loans', body(asked, ['pledge', 'bond']), r => {
+    const { rewardId, minutes, down, pledge, bond } = input<any>(r)
+    return loans.askForLoan(me(r), rewardId, minutes, down, pledge, bond)
+  })
+  add('DELETE', '/api/loans', {}, r => loans.takeBackRequest(pool, me(r)))
+  add('POST', '/api/loans/pay', body({ minutes: minutesOrAll }), r =>
+    loans.payLoan(me(r), input<any>(r).minutes),
+  )
+
   // --- for admins
+  add('PUT', '/api/admin/loan-collateral', body(onOff), r => loans.allowCollateral(pool, input<any>(r).on))
+  add('PUT', '/api/admin/loan-cover', body({ savings: int(100, 300), shares: int(100, 300) }), r =>
+    loans.setCover(pool, input<any>(r).savings, input<any>(r).shares),
+  )
+  add('PUT', '/api/admin/loan-limit', body(onOff), r => loans.limitInterest(pool, input<any>(r).on))
+  add('PUT', '/api/admin/borrowing', body(onOff), r => loans.turnBorrowing(input<any>(r).on))
+  add(
+    'PUT',
+    '/api/admin/loan-terms',
+    body({ down: int(5, 90), interest: int(1, 25), most: int(5, 600), weeks: int(1, 12), late: int(0, 60) }),
+    r =>
+      loans.setLoanTerms(
+        pool,
+        input<any>(r).down,
+        input<any>(r).interest,
+        input<any>(r).most,
+        input<any>(r).weeks,
+        input<any>(r).late,
+      ),
+  )
+  add(
+    'POST',
+    '/api/admin/loans/:id',
+    { ...params, ...body({ ok: { type: 'boolean' }, reply: str(200, 0) }, ['reply']) },
+    r => loans.decideLoan(me(r), id(r), input<any>(r).ok, input<any>(r).reply),
+  )
+  add('POST', '/api/admin/loans/:id/reduce', { ...params, ...body({ minutes: int(1, 100_000) }) }, r =>
+    loans.forgiveLoan(me(r), id(r), input<any>(r).minutes),
+  )
+  add('POST', '/api/admin/loans/:id/forgive', params, r => loans.forgiveLoan(me(r), id(r)))
   add('PUT', '/api/admin/bank', body(onOff), r => bank.turnBank(input<any>(r).on))
   add('PUT', '/api/admin/bank-rate', body({ percent: int(1, 20) }), r =>
     bank.setBankRate(pool, input<any>(r).percent),

@@ -7,3 +7,4 @@ worker: { replicas: 1 }
 postgres: { image: "postgres:17-alpine", storage: 5Gi }
 # Settings from src/config.ts, for example { CHALLENGE_SECONDS: "3600" }
 env: {}
+mail: "" # changes with mail.env, see scripts/cluster.sh

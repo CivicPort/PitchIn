@@ -32,7 +32,7 @@ await app.register(limit, {
 })
 
 // These need no account. A paused family can still open the second list, which is enough to say that it is paused.
-const OPEN = ['/api/login', '/api/register', '/api/name', '/api/families']
+const OPEN = ['/api/login', '/api/register', '/api/name', '/api/families', '/api/forgot', '/api/reset']
 const WHILE_PAUSED = ['/api/me', '/api/logout', '/api/stream']
 app.addHook('onRequest', async (request, reply) => {
   reply

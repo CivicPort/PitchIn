@@ -1,8 +1,10 @@
 // The House page: people, invites, cash, starter traders and the ledger check.
 import { type FastifyInstance } from 'fastify'
-import { all, one, Oops, pool } from '../db.ts'
+import { config } from '../config.ts'
+import { all, one, Oops, platform, pool } from '../db.ts'
 import { audit } from '../ledger.ts'
 import { changed } from '../live.ts'
+import { setEmail, setPassword } from '../reset.ts'
 import { addStarter } from '../starter.ts'
 import * as users from '../users.ts'
 import { int, str, body, params, id, input, admin } from './shared.ts'
@@ -88,6 +90,47 @@ export function adminRoutes(app: FastifyInstance) {
         id(request),
         input<any>(request).role,
       ])
+      return { ok: true }
+    },
+  )
+  app.post(
+    '/api/admin/people/:id/password',
+    { preHandler: admin, schema: { ...params, ...body({ password: str(200) }) } },
+    async request => {
+      await setPassword(id(request), input<any>(request).password)
+      changed(0)
+      return { ok: true }
+    },
+  )
+  app.get('/api/admin/email', { preHandler: admin }, async request =>
+    config.manyFamilies
+      ? {
+          many: true,
+          mail: !!config.mail,
+          email: (await one(platform, 'select email from families where id=$1', [request.family.id])).email,
+        }
+      : { many: false },
+  )
+  // Asks for the password, so a phone left open is not enough to take the family over.
+  app.put(
+    '/api/admin/email',
+    {
+      preHandler: admin,
+      config: {
+        rateLimit: {
+          max: 10,
+          timeWindow: '1 minute',
+          keyGenerator: request => `email ${request.cookies.session}`,
+        },
+      },
+      schema: body({ email: str(200, 0), password: str(200) }),
+    },
+    async request => {
+      if (!config.manyFamilies) throw new Oops('Not found.', 404)
+      const { email, password } = input<{ email: string; password: string }>(request)
+      const { pass } = await one(pool, 'select pass from users where id=$1', [request.user.id])
+      if (!(await users.passwordOk(password, pass))) throw new Oops('That is not your password.', 403)
+      await setEmail(request.family, email)
       return { ok: true }
     },
   )

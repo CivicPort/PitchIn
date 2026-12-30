@@ -8,3 +8,4 @@ chart
 *.log
 .env
 simple.env*
+mail.env

@@ -21,7 +21,11 @@ install() { # extra arguments go to helm
     k create secret generic pitchin --from-literal=POSTGRES_PASSWORD="$pw" \
       --from-literal=DATABASE_URL="postgres://pitchin:$pw@postgres:5432/pitchin" >/dev/null
   fi
-  h upgrade --install pitchin chart --set image="$tag" --wait --timeout 4m "$@" >/dev/null
+  if [ "$ns" = pitchin ] && [ -f mail.env ]; then # never the test copy, so a test cannot email anyone
+    k create secret generic pitchin-mail --from-env-file=mail.env --dry-run=client -o yaml | k apply -f - >/dev/null
+  fi
+  mail=$(k get secret pitchin-mail --ignore-not-found -o jsonpath='{.metadata.resourceVersion}')
+  h upgrade --install pitchin chart --set image="$tag" --set-string mail="$mail" --wait --timeout 4m "$@" >/dev/null
 }
 backup() { # uses its own variable name: sh has no local scope, and restore relies on $f
   mkdir -p backups; base=backups/pitchin-$(date +%Y%m%d-%H%M%S); saved=$base; n=1

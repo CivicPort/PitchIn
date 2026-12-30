@@ -5,3 +5,4 @@ backups/
 *.log
 .DS_Store
 simple.env*
+mail.env

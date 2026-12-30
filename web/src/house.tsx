@@ -3,7 +3,9 @@ import { HouseBetting } from './house-betting.tsx'
 import { HouseChores } from './house-chores.tsx'
 import { HousePeople } from './house-people.tsx'
 import { useData } from './lib.ts'
+import { OpenLoans } from './loan.tsx'
 import { Err } from './parts.tsx'
+import { FamilyEmail } from './reset.tsx'
 import { LedgerCheck, PlaySwitch } from './settings.tsx'
 import { Waiting } from './waiting.tsx'
 
@@ -41,11 +43,17 @@ export function House({ me, tab, refreshMe }: { me: any; tab: string; refreshMe:
       </nav>
       {open === 'people' && <HousePeople me={me} data={data} reload={refresh} />}
       {open === 'chores' && <HouseChores show={on} data={chores.data} reload={refresh} />}
-      {open === 'bank' && <HouseBank me={me} done={refresh} />}
+      {open === 'bank' && (
+        <>
+          <HouseBank me={me} done={refresh} />
+          <OpenLoans loans={chores.data.loans.filter((l: any) => l.status === 'open')} reload={refresh} />
+        </>
+      )}
       {open === 'betting' && <HouseBetting me={me} data={data} reload={refresh} refreshMe={refreshMe} />}
       {open === 'settings' && (
         <div className="cols even">
           <PlaySwitch me={me} done={() => void refresh()} />
+          <FamilyEmail />
           <LedgerCheck audit={data.audit} reload={reload} />
         </div>
       )}

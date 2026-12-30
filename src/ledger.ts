@@ -113,6 +113,13 @@ export async function audit(db: Db): Promise<string[]> {
       join accounts a on a.market_id=m.id where q.state in ('PAID','VOID') and a.balance<>0`,
     ],
     [
+      'loans do not match the ledger',
+      `select coalesce(o.user_id, l.user_id) id from
+        (select user_id, sum(down * ${USD}::bigint + paid) n from loans where status in ('open','paid','forgiven') group by 1) o
+        full join (${netByPerson("'loan_down','loan_pay'")}) l on l.user_id=o.user_id
+        where coalesce(o.n,0) <> coalesce(l.n,0)`,
+    ],
+    [
       'bank does not match the ledger',
       `select coalesce(b.user_id, l.user_id) id from
         (select user_id, sum(amount) filter (where kind<>'growth') n, sum(amount) total from bank_moves group by 1) b

@@ -14,6 +14,7 @@ const { buyBond, turnBonds } = await import('../src/bonds.ts')
 const { buyFund, turnFund } = await import('../src/fund.ts')
 const { giveBadge, familyBadges, makeBadge } = await import('../src/family-badges.ts')
 const { startJar } = await import('../src/jar.ts')
+const { askForLoan, decideLoan, familyLoans, setLoanTerms, turnBorrowing } = await import('../src/loans.ts')
 const { askForRaise } = await import('../src/raises.ts')
 const { turnInflation } = await import('../src/prices.ts')
 const { addPerson, grant, setFamilyCode } = await import('../src/users.ts')
@@ -167,6 +168,18 @@ test('the same name can be in two families, and each signs in only to its own', 
     const chore = (await listOf(pool, 'chores')).find(c => c.name === `${MARK} chore 7`)!.id
     await assignChore(boss, kid, chore)
     await askForRaise(kid, chore, 60, `${MARK} works very hard`)
+    await turnBorrowing(true)
+    await addTo(pool, 'rewards', `${MARK} trip`, 600)
+    const [reward, trip] = ['reward 0', 'trip'].map(
+      async n => (await listOf(pool, 'rewards')).find(r => r.name === `${MARK} ${n}`)!.id,
+    )
+    await setLoanTerms(pool, 5, 10, 600, 4, 5)
+    const saver = await addPerson(`${MARK} Saver`, PASS, 'member')
+    await grant(pool, saver, 5 * 100_000, true)
+    await askForLoan(saver, await reward, 20, 5)
+    await grant(pool, other, 50 * 100_000, true)
+    await askForLoan(other, await trip, 600, 50)
+    await decideLoan(boss, (await familyLoans(pool)).find(l => l.user_id === other)!.id, true)
     await startJar(pool, boss, `${MARK} night`, 200)
     await makeBadge(pool, `${MARK} badge`, `${MARK} was kind`, 5)
     await giveBadge(boss, (await familyBadges(pool))[0].id, kid)
@@ -212,7 +225,9 @@ test('no route shows or changes anything of another family', async () => {
   })
   for (const add of routes) add(list)
   assert.ok(found.length > 50, `only ${found.length} routes`)
-  found.sort((a, b) => +(a.method === 'DELETE') - +(b.method === 'DELETE')) // last, so there is something to try the rest on
+  // Last, so there is something, and someone still signed in, to try the rest with.
+  const ends = (r: { method: string; url: string }) => +(r.method === 'DELETE' || r.url.endsWith('/password'))
+  found.sort((a, b) => ends(a) - ends(b))
 
   const value = (key: string, s: any, id: number): unknown => {
     if (s.enum) return s.enum[id % s.enum.length]

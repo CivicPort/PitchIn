@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, savedFamily, useAction } from './lib.ts'
 import { Err, Field } from './parts.tsx'
+import { Forgot } from './reset.tsx'
 
 const rememberFamily = (name: string) => {
   try {
@@ -16,11 +17,14 @@ export function SignIn({ done }: { done: () => void }) {
   const [many, setMany] = useState(false) // true when this copy holds many families
   const [signups, setSignups] = useState(false) // true when parents may start a new family themselves
   const [starting, setStarting] = useState(false)
+  const [mail, setMail] = useState(false) // true when this copy can send email
+  const [forgot, setForgot] = useState(false)
   const action = useAction()
   const look = () =>
     api('/name')
       .then(d => {
         setMany(d.many)
+        setMail(!!d.mail)
         setSignups(!!d.signups)
         setSetup(d.setup)
       })
@@ -44,6 +48,7 @@ export function SignIn({ done }: { done: () => void }) {
     })
   }
   if (setup === undefined) return null
+  if (forgot) return <Forgot mail={mail} back={() => setForgot(false)} />
   return (
     <main className="signin">
       <span className="logo">Pitch In</span>
@@ -105,6 +110,11 @@ export function SignIn({ done }: { done: () => void }) {
           {creating ? 'Create account' : 'Log in'}
         </button>
       </form>
+      {!creating && (
+        <button className="link" onClick={() => setForgot(true)}>
+          Forgot your password?
+        </button>
+      )}
       {!setup && (
         <button
           className="link"

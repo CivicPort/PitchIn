@@ -1,5 +1,6 @@
 import { api, mins, useAction, usd, when } from './lib.ts'
 import { Err } from './parts.tsx'
+import { LoanToDecide } from './loan.tsx'
 import { RaiseToDecide } from './raise.tsx'
 
 /** Everything in House that needs an admin's OK. It stays above the tabs so nothing is missed. */
@@ -16,6 +17,7 @@ export function Waiting({
 }) {
   const action = useAction()
   const off = me.settings.chores
+  const loans = chores.loans.filter((loan: any) => loan.status === 'waiting')
   return (
     <>
       <Err>{action.error}</Err>
@@ -33,6 +35,16 @@ export function Waiting({
           <div className="card">
             {chores.raises.map((raise: any) => (
               <RaiseToDecide key={raise.id} raise={raise} reload={reload} />
+            ))}
+          </div>
+        </section>
+      )}
+      {loans.length > 0 && (
+        <section>
+          <h2>Asking for a loan</h2>
+          <div className="card">
+            {loans.map((loan: any) => (
+              <LoanToDecide key={loan.id} loan={loan} me={me.id} reload={reload} />
             ))}
           </div>
         </section>

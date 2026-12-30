@@ -8,9 +8,12 @@ import { allow, alone, update } from './migrate.ts'
 
 /** What the home version uses in place of a family. Nothing reads it there. */
 export const HOME: Family = { id: 0, schema: 'public' }
-const COLUMNS = 'id, schema_name as schema, status, note'
-/** A paused family keeps its data, but only the page that says so can be opened. */
-export const stopped = (family: Family) => family.status === 'paused' || family.status === 'canceled'
+const ENDED = `(status='trial' and trial_ends_at is not null and trial_ends_at<=now())`
+/** A trial that is over has the status `ended`, which is not stored but follows from its date. */
+const COLUMNS = `id, schema_name as schema, note, case when ${ENDED} then 'ended' else status end as status,
+  case when status='trial' then trial_ends_at end as "trialEnds"`
+/** A paused family, or one whose trial is over, keeps its data, but only the page that says so can be opened. */
+export const stopped = (family: Family) => ['paused', 'canceled', 'ended'].includes(family.status ?? '')
 
 export const tidyName = (name: string) => name.trim().toLowerCase().replace(/\s+/g, '-')
 /** Every family the worker looks after. Nothing moves in the others until they are back. */
@@ -18,7 +21,7 @@ export const allFamilies = async () =>
   config.manyFamilies
     ? ((await all(
         platform,
-        `select ${COLUMNS} from families where deleted_at is null and status not in ('paused','canceled') order by id`,
+        `select ${COLUMNS} from families where deleted_at is null and status not in ('paused','canceled') and not ${ENDED} order by id`,
       )) as Family[])
     : [HOME]
 export const familyByName = (name: string) =>
@@ -47,13 +50,19 @@ export async function newSetupCode(name: string) {
   return code
 }
 
+export function tidyEmail(typed: string) {
+  const email = typed.trim() || null
+  if (email && !/^[^\s@<>,;:"]+@[^\s@<>,;:"]+\.[^\s@<>,;:"]+$/.test(email))
+    throw new Oops('Check the email address.')
+  return email
+}
+
 /** Makes the family's tables, then lists it. It cannot be signed in to before everything is ready. */
 export async function addFamily(typed: string, typedEmail = '') {
   const name = tidyName(typed)
   if (!/^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/.test(name))
     throw new Oops('Use a family name of 3 to 30 letters, numbers or dashes.')
-  const email = typedEmail.trim() || null
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Oops('Check the email address.')
+  const email = tidyEmail(typedEmail)
   await alone(async db => {
     if (await one(db, 'select 1 from platform.families where name=$1', [name]))
       throw new Oops('That family name is taken.', 409)

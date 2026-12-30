@@ -4,6 +4,7 @@ import { randomInt } from 'node:crypto'
 import { enterBank } from './chores.ts'
 import { USD } from './config.ts'
 import { all, one, Oops, pool, tx, type Db } from './db.ts'
+import { freePledges, pledged } from './loans.ts'
 import { lookUpMarket, type MarketDay } from './real-market.ts'
 import { issue } from './users.ts'
 
@@ -20,7 +21,7 @@ export const FUNDS = {
 export type FundId = keyof typeof FUNDS
 export const fundIds = Object.keys(FUNDS) as FundId[]
 const MOST_WAITING = 20
-const SHARE = 1_000_000 // shares are counted in millionths
+export const SHARE = 1_000_000 // shares are counted in millionths
 const PRICE_HOUR = 21 // the new price comes at this hour, UTC
 
 /** A random day. Small changes are common and big ones are rare (a bell curve). */
@@ -78,6 +79,23 @@ export async function myFund(db: Db, user: number) {
   }
 }
 
+/** What each fund did in the last 7 days, to hold against what a loan costs. `week` is null until there are 7 days. */
+export const lastWeek = (db: Db, user: number) =>
+  all(
+    db,
+    `select f.id, (round((f.price::numeric / old.price - 1) * 100, 1))::float8 as week, coalesce(h.shares, 0) > 0 as mine
+      from play_settings s cross join funds f
+      left join fund_holdings h on h.fund=f.id and h.user_id=$1
+      left join lateral (select price from fund_prices p where p.fund=f.id and p.at <= now()-interval '7 days'
+        order by p.at desc limit 1) old on true
+      where s.fund`,
+    [user],
+  ).then(found =>
+    fundIds.flatMap(id =>
+      found.filter(f => f.id === id).map(f => ({ name: FUNDS[id].name, week: f.week, mine: f.mine })),
+    ),
+  )
+
 /** Orders wait for the next price, so nobody can trade on one they already know. */
 async function addOrder(db: Db, user: number, fund: FundId, kind: 'buy' | 'sell', amount: number | null) {
   const { waiting } = await one(
@@ -103,11 +121,13 @@ export const buyFund = (user: number, fund: FundId, minutes: number) =>
 export const sellFund = (user: number, fund: FundId, minutes: number | null) =>
   tx(async db => {
     await enterBank(db, user, 'fund')
-    const held = await one(db, 'select 1 from fund_holdings where user_id=$1 and fund=$2 and shares>0', [
+    const held = await one(db, 'select shares from fund_holdings where user_id=$1 and fund=$2 and shares>0', [
       user,
       fund,
     ])
     if (!held) throw new Oops('You have nothing in this fund to take out yet.', 409)
+    if (held.shares <= (await pledged(db, user, fund)))
+      throw new Oops('These shares are promised for your loan. Pay it back first.', 409)
     await addOrder(db, user, fund, 'sell', minutes === null ? null : minutes * USD)
   })
 export const cancelFundOrder = (user: number, id: number) =>
@@ -135,21 +155,30 @@ async function fillBuy(db: Db, order: any, price: number, at: Date) {
     [order.user_id, order.fund, shares, order.amount],
   )
 }
-/** Sells enough shares for the minutes asked for, or all of them if they are worth less than that by now. */
+/**
+ * Sells enough shares for the minutes asked for, or all of them if they are worth less than that by now. Shares promised
+ * for a loan are left alone.
+ */
 async function fillSell(db: Db, order: any, price: number, at: Date) {
+  await db.query('select 1 from fund_holdings where user_id=$1 and fund=$2 for update', [
+    order.user_id,
+    order.fund,
+  ])
+  const locked = await pledged(db, order.user_id, order.fund)
   const sale = await one(
     db,
     `with held as (
-        select shares, cost, floor(shares::numeric * $2::bigint / ${SHARE})::bigint worth
-          from fund_holdings where user_id=$1 and fund=$4
+        select shares as total, free as shares, cost, floor(free::numeric * $2::bigint / ${SHARE})::bigint worth
+          from fund_holdings, lateral (select greatest(shares - $5::bigint, 0) free) f where user_id=$1 and fund=$4
       ), sale as (
         select *, $3::bigint is null or $3 >= worth as everything,
           least(shares, ceil($3::numeric * ${SHARE} / $2::bigint))::bigint part from held
       )
       select case when everything then shares else part end shares, case when everything then worth else $3 end paid,
-        case when everything then cost else floor(cost::numeric * part / greatest(shares, 1)) end::bigint cost
+        case when everything and shares=total then cost
+          else floor(cost::numeric * case when everything then shares else part end / greatest(total, 1)) end::bigint cost
         from sale`,
-    [order.user_id, price, order.amount, order.fund],
+    [order.user_id, price, order.amount, order.fund, locked],
   )
   await db.query('update fund_holdings set shares=shares-$3, cost=cost-$4 where user_id=$1 and fund=$2', [
     order.user_id,
@@ -162,6 +191,25 @@ async function fillSell(db: Db, order: any, price: number, at: Date) {
     [order.id, price, at, sale.shares, sale.paid],
   )
   if (sale.paid > 0) await issue(db, 'fund_out', order.user_id, sale.paid, true)
+}
+
+/** Sells up to that many shares at today's price to raise `most`, for a late loan. Returns what it raised. */
+export async function sellNow(db: Db, user: number, fund: FundId, shares: number, most: number) {
+  const r = await one(
+    db,
+    `select f.price, floor(least(h.shares, $3::bigint)::numeric * f.price / ${SHARE})::bigint worth, clock_timestamp() now
+      from fund_holdings h join funds f on f.id=h.fund where h.user_id=$1 and h.fund=$2 for update of h`,
+    [user, fund, shares],
+  )
+  const amount = Math.min(most, r?.worth ?? 0)
+  if (amount < 1) return 0
+  const order = await one(
+    db,
+    `insert into fund_orders (user_id, fund, kind, amount) values ($1,$2,'sell',$3) returning id, user_id, fund, amount`,
+    [user, fund, amount],
+  )
+  await fillSell(db, order, r.price, r.now)
+  return amount
 }
 
 /**
@@ -272,6 +320,7 @@ export const setFundSource = (real: boolean, key?: string) =>
 
 /** Waiting orders are cancelled and everyone gets what their shares are worth now. The settings row must be locked. */
 export async function closeFund(db: Db) {
+  await freePledges(db, fundIds)
   const waiting = await all(
     db,
     `update fund_orders set status='cancelled' where status='waiting' returning user_id, kind, amount`,

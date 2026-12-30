@@ -5,7 +5,9 @@ spec:
   replicas: {{ .Values.worker.replicas }}
   selector: { matchLabels: { app: worker } }
   template:
-    metadata: { labels: { app: worker, database: "yes" } }
+    metadata:
+      labels: { app: worker, database: "yes" }
+      annotations: { mail: {{ .Values.mail | quote }} } # starts new ones when mail.env changes
     spec:
       {{- include "pitchin.pod" . | nindent 6 }}
       initContainers:

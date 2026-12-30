@@ -61,6 +61,7 @@ export function readingRoutes(app: FastifyInstance) {
     ).x
     return {
       ...person,
+      trialEnds: (request.user.role === 'admin' && request.family.trialEnds) || null,
       shares: shares.v,
       minutes_shares: shares.mv,
       settings: {
@@ -71,6 +72,7 @@ export function readingRoutes(app: FastifyInstance) {
         bonds: set.bonds,
         fund: set.fund,
         inflation: set.inflation,
+        borrowing: set.borrowing,
         betCap: set.bet_cap,
         unsettled,
         categories,

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { after, before, test } from 'node:test'
 import Fastify from 'fastify'
 process.env.FAMILIES = 'many' // read when the modules below load
@@ -17,6 +18,39 @@ const BASE = `http://127.0.0.1:${PORT}`
 const PASS = 'a long password'
 const PRIVATE = 'Zebra' // in the names of everyone in the family, and nowhere else
 const started: ChildProcess[] = []
+/** A pretend mail server. It keeps every message and sends nothing on. */
+const mails: { to: string; text: string }[] = []
+const post = createServer(socket => {
+  let [to, text, reading, rest] = ['', '', false, '']
+  const say = (line: string) => socket.write(line + '\r\n')
+  say('220 test')
+  socket.on('error', () => {})
+  socket.on('data', part => {
+    const lines = (rest + part).split('\r\n')
+    rest = lines.pop()!
+    for (const line of lines)
+      if (reading) {
+        if (line !== '.') text += line + '\n'
+        else {
+          mails.push({ to, text: text.replace(/=\n/g, '').replace(/=3D/g, '=') })
+          reading = false
+          say('250 ok')
+        }
+      } else if (/^RCPT TO/i.test(line)) {
+        to = /<(.*)>/.exec(line)![1]
+        say('250 ok')
+      } else if (/^DATA/i.test(line)) {
+        ;[reading, text] = [true, '']
+        say('354 go on')
+      } else if (/^QUIT/i.test(line)) socket.end('221 bye\r\n')
+      else say('250 ok')
+  })
+})
+const MAIL = {
+  SMTP_HOST: '127.0.0.1',
+  MAIL_FROM: 'Pitch In <hello@example.com>',
+  PUBLIC_URL: 'https://pitchin.test',
+}
 const run = (file: string, env = {}) => {
   const p = spawn('node', [file], { env: { ...process.env, PORT: String(PORT), ...env }, stdio: 'pipe' })
   started.push(p)
@@ -52,13 +86,15 @@ before(async () => {
     await addPerson(`${PRIVATE} Mom`, PASS, 'admin')
     await addPerson(`${PRIVATE} Kid`, PASS, 'member')
   })
-  run('src/server.ts')
+  await new Promise<void>(ready => post.listen(0, '127.0.0.1', ready))
+  run('src/server.ts', { ...MAIL, SMTP_PORT: String((post.address() as { port: number }).port) })
   await until('the app', async () => (await fetch(BASE + '/readyz')).ok)
   mom = await signIn('jones-home', `${PRIVATE} Mom`)
   kid = await signIn('jones-home', `${PRIVATE} Kid`)
 })
 after(async () => {
   for (const p of started) p.kill('SIGKILL')
+  post.close()
   await pool.end()
 })
 
@@ -109,6 +145,8 @@ test('to a family account, and to anyone not signed in, none of it exists', asyn
     '/api/platform/start': { name: 'evan', code: 'x', password: 'a longer password' },
     '/api/platform/signups': { on: true },
     '/api/platform/families': { name: 'sneaky' },
+    '/api/platform/test-email': { to: 'thief@example.com' },
+    '/api/platform/families/:id/email': { email: 'thief@example.com' },
     '/api/platform/families/:id': { status: 'paused', note: '' },
     '/api/platform/families/:id/delete': { name: 'jones-home' },
   }
@@ -116,10 +154,16 @@ test('to a family account, and to anyone not signed in, none of it exists', asyn
     for (const cookie of tries)
       for (const spelled of [url, url.replace('/api', '/%61pi'), url.replace('platform', 'platf%6Frm')]) {
         if (/login|start/.test(url) && !cookie.startsWith('session')) continue // the sign-in page itself is open
-        const r = await ask(cookie, method, spelled.replace(':id', String(jones)), bodies[url])
+        const r = await ask(
+          cookie,
+          method,
+          spelled.replace(':id', String(jones)).replace(':user', '1'),
+          bodies[url],
+        )
         assert.equal(r.status, 404, `${method} ${spelled} with ${cookie.slice(0, 12)} gave ${r.status}`)
       }
   assert.equal(await state(), before)
+  assert.equal(mails.length, 0)
   // And the super admin is nobody in a family.
   for (const path of ['/api/me', '/api/chores', '/api/admin'])
     assert.equal((await ask(boss, 'GET', path)).status, 401)
@@ -154,6 +198,7 @@ test('it shows how many people a family has, but nothing about them', async () =
     'note',
     'people',
     'status',
+    'trial_ends_at',
   ])
 })
 test('a paused family keeps its data, parents see why, and it can come back', async () => {
@@ -174,6 +219,62 @@ test('a paused family keeps its data, parents see why, and it can come back', as
   assert.equal((await set('active')).status, 200)
   assert.equal((await row('jones-home')).people, 2)
   assert.ok(!(await one(platform, `select 1 from log where what like '%card%'`)))
+})
+test('the users page lists parents, and only counts kids', async () => {
+  const { text } = await ask(boss, 'GET', '/api/platform/users')
+  assert.ok(!text.includes(`${PRIVATE} Kid`))
+  const { users, kids } = JSON.parse(text)
+  const parent = users.find((u: any) => u.name === `${PRIVATE} Mom`)
+  assert.deepEqual([parent.family, parent.kids, kids], ['jones-home', 1, 1])
+  assert.ok(parent.devices >= 1)
+  assert.deepEqual(Object.keys(parent).sort(), [
+    'created_at',
+    'devices',
+    'family',
+    'family_id',
+    'id',
+    'kids',
+    'name',
+  ])
+  const signOut = (user: number) =>
+    ask(boss, 'POST', `/api/platform/families/${jones}/users/${user}/sign-out`, {})
+  const kidId = JSON.parse((await ask(kid, 'GET', '/api/me')).text).id
+  assert.equal((await signOut(kidId)).status, 404) // a kid's account is out of reach here
+  assert.equal((await ask(kid, 'GET', '/api/me')).status, 200)
+  assert.equal((await signOut(parent.id)).status, 200)
+  assert.equal((await ask(mom, 'GET', '/api/me')).status, 401)
+  mom = await signIn('jones-home', `${PRIVATE} Mom`) // the password still works
+  assert.equal((await ask(mom, 'GET', '/api/me')).status, 200)
+})
+test('a trial ends on its date, which pauses the family until it gets more time', async () => {
+  const set = (status: string, trialEnds?: string | null) =>
+    ask(boss, 'PUT', `/api/platform/families/${jones}`, { status, note: '', trialEnds })
+  const soon = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString()
+  const me = async (cookie: string) => JSON.parse((await ask(cookie, 'GET', '/api/me')).text)
+  const working = async () => (await allFamilies()).some(f => f.id === jones)
+  assert.equal((await set('trial', soon(-1))).status, 400)
+  assert.equal((await set('trial', 'someday')).status, 400)
+  const ends = soon(3)
+  assert.equal((await set('trial', ends)).status, 200)
+  assert.equal((await row('jones-home')).trial_ends_at, ends)
+  assert.deepEqual([(await me(mom)).trialEnds, (await me(kid)).trialEnds], [ends, null]) // kids are not told
+  assert.equal((await set('trial')).status, 200)
+  assert.equal((await row('jones-home')).trial_ends_at, ends) // leaving it out keeps it
+
+  await platform.query(`update families set trial_ends_at=now()-interval '1 second' where id=$1`, [jones])
+  assert.deepEqual((await me(mom)).paused, { status: 'ended', note: '' })
+  assert.deepEqual((await me(kid)).paused, {})
+  assert.equal((await ask(mom, 'GET', '/api/chores')).status, 403)
+  assert.equal(await working(), false)
+  assert.equal((await set('active')).status, 200) // an active family has no trial to end
+  assert.deepEqual([(await ask(mom, 'GET', '/api/chores')).status, (await me(mom)).trialEnds], [200, null])
+  assert.equal((await set('trial', soon(30))).status, 200)
+  assert.equal((await ask(mom, 'GET', '/api/chores')).status, 200)
+  assert.equal((await set('trial', null)).status, 200)
+  assert.deepEqual([(await row('jones-home')).trial_ends_at, await working()], [null, true])
+  const log = (await view()).log.map((l: any) => l.what)
+  for (const line of ['Changed when the trial ends', 'Took away the end of the trial'])
+    assert.ok(log.includes(line), line)
 })
 test('deleting needs the name typed, can be undone, and erases for good after 30 days', async () => {
   const made = JSON.parse((await ask(boss, 'POST', '/api/platform/families', { name: 'Gone Soon' })).text)
@@ -254,6 +355,109 @@ test('parents can start a family only while sign-ups are open', async () => {
   assert.deepEqual([f.people, f.status, f.email], [1, 'trial', 'parent@example.com'])
   await ask(boss, 'PUT', '/api/platform/signups', { on: false })
   assert.equal((await start({ family: 'another' })).status, 404)
+})
+const forgot = (family: string, name: string) => ask('', 'POST', '/api/forgot', { family, name })
+const useCode = (family: string, code: string, password: string) =>
+  ask('', 'POST', '/api/reset', { family, code, password })
+const settle = () => new Promise(r => setTimeout(r, 700)) // time for an email that should not come
+const lastCode = () => /pitchin\.test\/#\/reset\/jones-home\/([\w-]+)/.exec(mails.at(-1)!.text)![1]
+const MOM = `${PRIVATE} Mom`
+test('a parent gets a link by email, which works once and signs every device out', async () => {
+  const own = (email: string, password = PASS, who = mom) =>
+    ask(who, 'PUT', '/api/admin/email', { email, password })
+  await forgot('jones-home', MOM) // no address yet
+  assert.equal((await own('mom@example.com', 'not my password')).status, 403)
+  assert.equal((await own('mom@example.com', PASS, kid)).status, 403)
+  assert.equal((await own('nope')).status, 400)
+  assert.equal((await own('mom@example.com, thief@example.com')).status, 400)
+  assert.equal((await own('mom@example.com')).status, 200)
+  assert.match((await ask(mom, 'GET', '/api/admin/email')).text, /mom@example.com/)
+  assert.equal((await ask(kid, 'GET', '/api/admin/email')).status, 403)
+
+  // The answer is the same whoever is asked about, and only a parent gets an email.
+  const answers = [
+    await forgot('nobody-home', MOM),
+    await forgot('jones-home', 'Nobody'),
+    await forgot('jones-home', `${PRIVATE} Kid`),
+  ]
+  await settle()
+  assert.equal(mails.length, 0)
+  answers.push(await forgot('Jones Home', MOM.toLowerCase()))
+  assert.deepEqual([...new Set(answers.map(a => `${a.status} ${a.text}`))], ['200 {"ok":true}'])
+  await until('the email', async () => mails.length === 1)
+  assert.equal(mails[0].to, 'mom@example.com')
+  const code = lastCode()
+  assert.equal((await ask(mom, 'GET', '/api/me')).status, 200) // asking alone changes nothing
+
+  assert.equal((await useCode('jones-home', 'guess', 'brand new password')).status, 400)
+  assert.equal((await useCode('home', code, 'brand new password')).status, 400) // another family's link
+  assert.equal((await useCode('nobody-home', code, 'brand new password')).status, 400)
+  assert.equal((await useCode('jones-home', code, 'short')).status, 400) // and does not use the link up
+  const tries = await Promise.all([1, 2, 3].map(() => useCode('jones-home', code, 'brand new password')))
+  assert.deepEqual(tries.map(t => t.status).sort(), [200, 400, 400])
+  assert.equal((await ask(mom, 'GET', '/api/me')).status, 401)
+  mom = tries.find(t => t.status === 200)!.cookie
+  assert.match((await ask(mom, 'GET', '/api/me')).text, /Zebra Mom/)
+  assert.equal(await signIn('jones-home', MOM), '') // the old password is gone
+  assert.equal((await ask(kid, 'GET', '/api/me')).status, 200) // the kid notices nothing
+})
+test('links run out, stop when the address changes, and cannot flood an inbox', async () => {
+  const jonesFamily = (await familyByName('jones-home'))!
+  const clear = () => inFamily(jonesFamily, () => pool.query('delete from resets'))
+  await clear()
+  mails.length = 0
+  await forgot('jones-home', MOM)
+  await until('the email', async () => mails.length === 1)
+  await inFamily(jonesFamily, () => pool.query(`update resets set expires_at=now()-interval '1 second'`))
+  assert.equal((await useCode('jones-home', lastCode(), 'brand new password')).status, 400)
+
+  await clear()
+  mails.length = 0
+  await Promise.all(Array.from({ length: 9 }, () => forgot('jones-home', MOM)))
+  await until('five emails', async () => mails.length === 5)
+  await settle()
+  assert.equal(mails.length, 5)
+
+  const code = lastCode()
+  const change = await ask(boss, 'PUT', `/api/platform/families/${jones}/email`, { email: 'new@example.com' })
+  assert.equal(change.status, 200)
+  await until('a word to the old address', async () => mails.length === 6)
+  assert.equal(mails[5].to, 'mom@example.com')
+  assert.ok(!mails[5].text.includes('new@'))
+  assert.equal((await useCode('jones-home', code, 'brand new password')).status, 400)
+})
+test('the super admin can send a link, but not to a kid, and never sees it', async () => {
+  mails.length = 0
+  const { users } = JSON.parse((await ask(boss, 'GET', '/api/platform/users')).text)
+  const send = (user: number) => ask(boss, 'POST', `/api/platform/families/${jones}/users/${user}/reset`, {})
+  const kidId = JSON.parse((await ask(kid, 'GET', '/api/me')).text).id
+  assert.equal((await send(kidId)).status, 409)
+  const sent = await send(users.find((u: any) => u.name === MOM).id)
+  assert.deepEqual([sent.status, sent.text], [200, '{"ok":true}'])
+  await until('the email', async () => mails.length === 1)
+  assert.equal(mails[0].to, 'new@example.com')
+  const overview = (await ask(boss, 'GET', '/api/platform')).text
+  assert.ok(!overview.includes(lastCode()))
+  assert.equal((await ask(boss, 'POST', '/api/platform/test-email', { to: 'me@example.com' })).status, 200)
+  assert.equal(mails[1].to, 'me@example.com')
+})
+test('a parent gives a kid a new password, but not another parent', async () => {
+  const people = JSON.parse((await ask(mom, 'GET', '/api/admin')).text).people
+  const idOf = (name: string) => people.find((p: any) => p.name === `${PRIVATE} ${name}`).id
+  const set = (who: string, id: number, password = 'kid new password') =>
+    ask(who, 'POST', `/api/admin/people/${id}/password`, { password })
+  assert.equal((await set(kid, idOf('Mom'))).status, 403)
+  assert.equal((await set(mom, idOf('Mom'))).status, 403)
+  assert.equal((await set(mom, idOf('Kid'), 'short')).status, 400)
+  assert.equal((await set(mom, 999_999)).status, 404)
+  assert.equal((await set(mom, idOf('Kid'))).status, 200)
+  assert.equal((await ask(kid, 'GET', '/api/me')).status, 401)
+  const again = await ask('', 'POST', '/api/login', {
+    family: 'jones-home',
+    name: `${PRIVATE} Kid`,
+    password: 'kid new password',
+  })
+  assert.equal(again.status, 200)
 })
 test('signing out ends it, and a new password signs every device out', async () => {
   const { code } = await superAdmin.adminCode('evan')

@@ -3,11 +3,27 @@ const num = (k: string, d: number) => {
   if (!Number.isFinite(v) || v < 0) throw new Error(`${k} must be a number of 0 or more`)
   return v
 }
+/** Filled in from mail.env. Without it the app sends no email. */
+function mailFrom(env: NodeJS.ProcessEnv) {
+  if (!env.SMTP_HOST) return null
+  const link = (env.PUBLIC_URL ?? '').replace(/\/+$/, '')
+  if (!env.MAIL_FROM || !/^https?:\/\/[^/\s]+$/.test(link))
+    throw new Error('mail.env needs MAIL_FROM, and PUBLIC_URL like https://pitchin.example.com')
+  return {
+    host: env.SMTP_HOST,
+    port: num('SMTP_PORT', 587),
+    user: env.SMTP_USER,
+    pass: env.SMTP_PASS,
+    from: env.MAIL_FROM,
+    link, // never taken from a request, because whoever sends one could point it anywhere
+  }
+}
 export const USD = 100_000 // money units in a dollar
 export const CENT = 1_000
 export const config = {
   databaseUrl: process.env.DATABASE_URL ?? 'postgres://pitchin:pitchin@127.0.0.1:55432/pitchin',
   manyFamilies: process.env.FAMILIES === 'many', // see src/families.ts. Anything else is the home version, for one family
+  mail: process.env.FAMILIES === 'many' ? mailFrom(process.env) : null,
   port: num('PORT', 3000),
   poolSize: num('POOL_SIZE', 15),
   secureCookies: process.env.SECURE_COOKIES === 'true',

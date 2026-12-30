@@ -50,12 +50,15 @@ export async function setFamilyCode(db: Db, on: boolean) {
 /** Nobody has an account yet, so the next person to sign up sets the app up and becomes its admin. */
 export const needsSetup = async (db: Db) => !(await one(db, 'select 1 from users where not is_bot limit 1'))
 
+export function checkPassword(password: string) {
+  if (password.length < 10) throw new Oops('Use a password of 10 or more characters.')
+}
 /** Checks a new name and password, and returns them ready to store. */
 export async function newLogin(name: string, password: string) {
   name = name.trim()
   if (!/^[\p{L}\p{N}][\p{L}\p{N} _.-]{1,29}$/u.test(name))
     throw new Oops('Use a name of 2 to 30 letters or numbers.')
-  if (password.length < 10) throw new Oops('Use a password of 10 or more characters.')
+  checkPassword(password)
   return { name, pass: await hashPassword(password) }
 }
 
@@ -147,6 +150,8 @@ type IssueKind =
   | 'jar'
   | 'jar_back'
   | 'badge'
+  | 'loan_down'
+  | 'loan_pay'
   | 'bank_in'
   | 'bank_out'
   | 'bond_in'

@@ -11,14 +11,23 @@ import { MarketPage } from './market.tsx'
 import { Markets } from './markets.tsx'
 import { NewMarket } from './new-market.tsx'
 import { Err } from './parts.tsx'
-import { Paused } from './paused.tsx'
+import { Paused, TrialNotice } from './paused.tsx'
+import { NewPassword } from './reset.tsx'
 import { Results } from './results.tsx'
 import { SignIn } from './signin.tsx'
 import './style.css'
 
+/** The family and code in a link for choosing a new password. */
+const resetLink = (route: string) => route.match(/^\/reset\/([a-z0-9-]+)\/([\w-]+)$/)
+
 function App() {
   const [me, setMe] = useState<any>()
   const route = useRoute()
+  const [link, setLink] = useState(() => resetLink(route))
+  useEffect(() => {
+    const opened = resetLink(route) // in a tab where Pitch In was already open
+    if (opened) setLink(opened)
+  }, [route])
   const refreshMe = () => {
     api('/me')
       .then(setMe)
@@ -49,6 +58,18 @@ function App() {
       clearTimeout(timer)
     }
   }, [me?.id])
+  if (link)
+    return (
+      <NewPassword
+        family={link[1]}
+        code={link[2]}
+        done={() => {
+          setLink(null)
+          location.hash = '/'
+          refreshMe()
+        }}
+      />
+    )
   if (me === undefined)
     return (
       <main>
@@ -156,6 +177,7 @@ function App() {
         </div>
       </header>
       <main>
+        <TrialNotice ends={me.trialEnds} />
         {marketRoute ? (
           <MarketPage key={marketRoute[1]} id={+marketRoute[1]} me={me} refreshMe={refreshMe} />
         ) : page === '/results' ? (

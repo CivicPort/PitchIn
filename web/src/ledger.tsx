@@ -16,6 +16,8 @@ const kinds: Record<string, string> = {
   jar: 'Family jar',
   jar_back: 'Family jar cancelled',
   badge: 'Badge bonus',
+  loan_down: 'Down payment on a loan',
+  loan_pay: 'Loan paid back',
   bank_in: 'Put in the Bank',
   bank_out: 'Taken out of the Bank',
   bond_in: 'Bond bought',

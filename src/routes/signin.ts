@@ -4,6 +4,7 @@ import { config } from '../config.ts'
 import { inFamily, Oops, pool, type Family } from '../db.ts'
 import * as families from '../families.ts'
 import { signupsOpen } from '../platform.ts'
+import * as reset from '../reset.ts'
 import * as users from '../users.ts'
 import { str, body, input } from './shared.ts'
 
@@ -32,7 +33,7 @@ export function signInRoutes(app: FastifyInstance) {
   // Shown before anyone logs in. With many families it says nothing about any of them.
   app.get('/api/name', async () =>
     config.manyFamilies
-      ? { name: 'Pitch In', setup: false, many: true, signups: await signupsOpen() }
+      ? { name: 'Pitch In', setup: false, many: true, mail: !!config.mail, signups: await signupsOpen() }
       : { name: 'Pitch In', setup: await users.needsSetup(pool), many: false },
   )
   const slow = {
@@ -73,6 +74,27 @@ export function signInRoutes(app: FastifyInstance) {
       const token = await inFamily(family, async () =>
         users.startSession(pool, await users.register(code, typed.name, typed.password, mayStart)),
       )
+      reply.setCookie(COOKIE, cookieFor(family, token), cookieOptions)
+      return { ok: true }
+    },
+  )
+  app.post(
+    '/api/forgot',
+    { config: slow, schema: body({ family: str(40), name: str(30) }) },
+    async request => {
+      const { family, name } = input<{ family: string; name: string }>(request)
+      reset.forgot(family, name)
+      return { ok: true }
+    },
+  )
+  app.post(
+    '/api/reset',
+    { config: slow, schema: body({ family: str(40), code: str(100), password: str(200) }) },
+    async (request, reply) => {
+      const typed = input<{ family: string; code: string; password: string }>(request)
+      const family = config.manyFamilies ? await families.familyByName(typed.family) : families.HOME
+      if (!family) throw new Oops(reset.TOO_OLD)
+      const token = await inFamily(family, () => reset.useLink(typed.code, typed.password))
       reply.setCookie(COOKIE, cookieFor(family, token), cookieOptions)
       return { ok: true }
     },

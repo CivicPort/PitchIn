@@ -1,13 +1,15 @@
 // The super admin's side, for a copy that holds many families. A super admin is not in any family, and sees how many
-// people a family has but never who they are or what they do.
+// people a family has and who its parents are, but never who the kids are or what anyone does.
 // Command: node src/platform.ts admin <name> prints a code to choose a password with, the first time or after forgetting it.
 import { createHash, randomBytes } from 'node:crypto'
 import type pg from 'pg'
 import { config } from './config.ts'
 import { all, inFamily, one, Oops, platform, pool, roleOf, type Family } from './db.ts'
-import { addFamily, newSetupCode, tidyName } from './families.ts'
+import { addFamily, newSetupCode, tidyEmail, tidyName } from './families.ts'
 import { changed } from './live.ts'
+import { send } from './mail.ts'
 import { alone } from './migrate.ts'
+import { mailLink, setEmail } from './reset.ts'
 import { hashPassword, loginNowhere, passwordOk } from './users.ts'
 
 export const STATUSES = ['trial', 'active', 'overdue', 'paused', 'canceled'] as const
@@ -93,7 +95,7 @@ export const sessionAdmin = async (token: string | undefined): Promise<string | 
 export async function overview() {
   const families = await all(
     platform,
-    `select id, name, schema_name, status, note, email, created_at, deleted_at,
+    `select id, name, schema_name, status, note, email, trial_ends_at, created_at, deleted_at,
       deleted_at + make_interval(days => $1) as erased_at from families order by name`,
     [KEEP_DAYS],
   )
@@ -109,6 +111,7 @@ export async function overview() {
   const people = new Map(counts.map(c => [c.id, c.n]))
   return {
     signups: await signupsOpen(),
+    mail: config.mail && { from: config.mail.from, link: config.mail.link },
     families: families.map(({ schema_name, ...f }) => ({
       ...f,
       people: people.get(f.id),
@@ -116,6 +119,74 @@ export async function overview() {
     })),
     log: await all(platform, 'select id, who, family, what, created_at from log order by id desc limit 100'),
   }
+}
+/** The parents of every family, and how many kids it has. No kid's name leaves the family's tables. */
+export async function parents() {
+  const families = await all(
+    platform,
+    'select id, name, schema_name from families where deleted_at is null order by name',
+  )
+  if (!families.length) return { users: [], kids: 0 }
+  const each = (query: (schema: string, id: number) => string) =>
+    all(platform, families.map(f => query(f.schema_name, Number(f.id))).join(' union all '))
+  const [users, kids] = await Promise.all([
+    each(
+      (schema, id) => `select ${id}::int family_id, u.id, u.name, u.created_at,
+        (select count(*)::int from "${schema}".sessions s where s.user_id=u.id and s.expires_at>now()) devices
+        from "${schema}".users u where u.role='admin' and not u.is_bot`,
+    ),
+    each(
+      (schema, id) =>
+        `select ${id}::int id, count(*)::int n from "${schema}".users where role<>'admin' and not is_bot`,
+    ),
+  ])
+  const nameOf = new Map(families.map(f => [Number(f.id), f.name]))
+  const kidsIn = new Map(kids.map(k => [k.id, k.n]))
+  return {
+    users: users
+      .map(u => ({ ...u, family: nameOf.get(u.family_id), kids: kidsIn.get(u.family_id) }))
+      .sort((a: any, b: any) => a.family.localeCompare(b.family) || a.name.localeCompare(b.name)),
+    kids: kids.reduce((sum, k) => sum + k.n, 0),
+  }
+}
+/** For a lost phone. Their password still works. A kid's account is not found here. */
+export async function signOutParent(who: string, id: number, user: number) {
+  const f = await tx(db => find(db, id))
+  await inFamily(f, async () => {
+    if (!(await one(pool, `select 1 from users where id=$1 and role='admin' and not is_bot`, [user])))
+      throw new Oops('Parent not found.', 404)
+    await pool.query('delete from sessions where user_id=$1', [user])
+  })
+  await write(platform, who, f.name, 'Signed a parent out on every device')
+  tell(f)
+}
+export async function changeEmail(who: string, id: number, email: string) {
+  const f = await tx(db => find(db, id))
+  if (await setEmail(f, email)) await write(platform, who, f.name, 'Changed the email address')
+}
+/** Goes to the family's own address, and the super admin never sees the link. */
+export async function sendReset(who: string, id: number, user: number) {
+  if (!config.mail) throw new Oops('Email is not set up on this server.', 409)
+  const f = await tx(db => find(db, id))
+  if (!(await mailLink(f, { id: user })))
+    throw new Oops(
+      'It could not be sent. The family needs an email address, and can get 5 links an hour.',
+      409,
+    )
+  await write(platform, who, f.name, 'Sent a parent a password link')
+}
+export async function testMail(who: string, to: string) {
+  if (!config.mail) throw new Oops('Email is not set up on this server.', 409)
+  const address = tidyEmail(to)
+  if (!address) throw new Oops('Enter an email address.')
+  try {
+    await send(address, 'Pitch In can send email', [
+      'This is a test. Parents can now reset their password by email.',
+    ])
+  } catch (e: any) {
+    throw new Oops(`The mail server did not take it (${e.code ?? 'no reason given'}). Check mail.env.`, 502)
+  }
+  await write(platform, who, '', 'Sent a test email')
 }
 export const signupsOpen = async () =>
   (await one(platform, 'select signups from settings')).signups as boolean
@@ -130,12 +201,12 @@ export async function add(who: string, typed: string, email?: string) {
   await write(platform, who, made.name, 'Added the family')
   return made
 }
-type Row = Family & { name: string; status: Status; note: string }
+type Row = Family & { name: string; status: Status; note: string; trial_ends_at: Date | null }
 /** The family, locked until the change is finished. */
 async function find(db: pg.PoolClient, id: number, deleted = false) {
   const f = await one(
     db,
-    `select id, name, schema_name as schema, status, note from families
+    `select id, name, schema_name as schema, status, note, trial_ends_at from families
       where id=$1 and (deleted_at is not null)=$2 for update`,
     [id, deleted],
   )
@@ -145,11 +216,29 @@ async function find(db: pg.PoolClient, id: number, deleted = false) {
 /** Pages the family has open look again, so a pause shows at once. */
 const tell = (family: Family) => inFamily(family, () => changed(0))
 
-export async function change(who: string, id: number, status: Status, note: string) {
+/** Without `trialEnds` the date stays as it is, and null takes it away. */
+export async function change(
+  who: string,
+  id: number,
+  status: Status,
+  note: string,
+  trialEnds?: string | null,
+) {
   note = note.trim()
   const family = await tx(async db => {
     const f = await find(db, id)
-    await db.query('update families set status=$2, note=$3 where id=$1', [id, status, note])
+    const ends = trialEnds === undefined ? f.trial_ends_at : trialEnds ? new Date(trialEnds) : null
+    const moved = (ends?.getTime() ?? 0) !== (f.trial_ends_at?.getTime() ?? 0)
+    if (moved && ends && ends.getTime() <= Date.now())
+      throw new Oops('Choose today or a later day. To stop a family now, choose Paused.')
+    await db.query('update families set status=$2, note=$3, trial_ends_at=$4 where id=$1', [
+      id,
+      status,
+      note,
+      ends,
+    ])
+    if (moved)
+      await write(db, who, f.name, ends ? 'Changed when the trial ends' : 'Took away the end of the trial')
     if (status !== f.status) await write(db, who, f.name, `Changed the status from ${f.status} to ${status}`)
     if (note !== f.note) await write(db, who, f.name, 'Changed the message to parents')
     return f

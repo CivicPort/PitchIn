@@ -6,7 +6,7 @@ import * as families from '../families.ts'
 import * as platform from '../platform.ts'
 import * as users from '../users.ts'
 import { COOKIE, cookieFor, cookieOptions, sessionFrom } from './signin.ts'
-import { body, id, input, params, str } from './shared.ts'
+import { body, id, input, int, params, str } from './shared.ts'
 
 const OWN_COOKIE = 'platform'
 const ownOptions = { ...cookieOptions, maxAge: 12 * 3600 }
@@ -61,6 +61,36 @@ export function platformRoutes(app: FastifyInstance) {
     return { ok: true }
   })
   app.get('/api/platform', async request => ({ admin: admin(request), ...(await platform.overview()) }))
+  app.get('/api/platform/users', () => platform.parents())
+  for (const [what, act] of [
+    ['sign-out', platform.signOutParent],
+    ['reset', platform.sendReset],
+  ] as const)
+    app.post(
+      `/api/platform/families/:id/users/:user/${what}`,
+      {
+        schema: {
+          params: { type: 'object', properties: { id: int(), user: int() }, required: ['id', 'user'] },
+        },
+      },
+      async request => {
+        const { user } = request.params as { user: number }
+        await act(admin(request), id(request), user)
+        return { ok: true }
+      },
+    )
+  app.put(
+    '/api/platform/families/:id/email',
+    { schema: { ...params, ...body({ email: str(200, 0) }) } },
+    async request => {
+      await platform.changeEmail(admin(request), id(request), input<any>(request).email)
+      return { ok: true }
+    },
+  )
+  app.post('/api/platform/test-email', { config: slow, schema: body({ to: str(200) }) }, async request => {
+    await platform.testMail(admin(request), input<any>(request).to)
+    return { ok: true }
+  })
   app.put('/api/platform/signups', { schema: body({ on: { type: 'boolean' } }) }, async request => {
     await platform.setSignups(admin(request), input<any>(request).on)
     return { ok: true }
@@ -72,10 +102,22 @@ export function platformRoutes(app: FastifyInstance) {
   )
   app.put(
     '/api/platform/families/:id',
-    { schema: { ...params, ...body({ status: { enum: platform.STATUSES }, note: str(200, 0) }) } },
+    {
+      schema: {
+        ...params,
+        ...body(
+          {
+            status: { enum: platform.STATUSES },
+            note: str(200, 0),
+            trialEnds: { type: ['string', 'null'], format: 'date-time' },
+          },
+          ['trialEnds'],
+        ),
+      },
+    },
     async request => {
-      const { status, note } = input<any>(request)
-      await platform.change(admin(request), id(request), status, note)
+      const { status, note, trialEnds } = input<any>(request)
+      await platform.change(admin(request), id(request), status, note, trialEnds)
       return { ok: true }
     },
   )
