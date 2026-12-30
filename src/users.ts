@@ -17,6 +17,8 @@ export async function passwordOk(p: string, stored: string) {
   if (!h) return false
   return timingSafeEqual(await derive(p.normalize(), Buffer.from(s, 'base64'), 32), Buffer.from(h, 'base64'))
 }
+/** Kids always play. A parent does when they turned it on for themselves. */
+export const PLAYS = `(u.role<>'admin' or u.i_play)`
 const decoy = hashPassword(newCode())
 
 export async function addUser(db: Db, name: string, pass: string, role = 'member', bot = false) {
@@ -141,6 +143,12 @@ export const sessionUser = (db: Db, token: string) =>
     [sha(token)],
   ) as Promise<{ id: number; name: string; role: string } | undefined>
 
+/** Someone who is not a parent, ready to be looked at by one. */
+export const kidUser = (db: Db, id: number) =>
+  one(db, `select id, name, role from users where id=$1 and role='member' and not is_bot`, [id]) as Promise<
+    { id: number; name: string; role: string } | undefined
+  >
+
 export async function invite(db: Db, admin: number, credit: number) {
   if (credit >= config.secondAdminFrom)
     throw new Oops('That is too much for an invite. Add the rest after they join.')
@@ -252,4 +260,4 @@ export const pause = (db: Db, user: number, days: number) =>
     [user, days],
   )
 export const listUsers = (db: Db) =>
-  all(db, 'select id, name, role, avatar from users where not is_bot order by lower(name)')
+  all(db, `select id, name, role, avatar, ${PLAYS} plays from users u where not is_bot order by lower(name)`)

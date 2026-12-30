@@ -6,10 +6,21 @@ import { useData } from './lib.ts'
 import { OpenLoans } from './loan.tsx'
 import { Err } from './parts.tsx'
 import { LedgerCheck, PlaySwitch } from './settings.tsx'
+import { License } from './paused.tsx'
 import { Waiting } from './waiting.tsx'
 
 /** The admin page. What needs an answer comes first, then one tab at a time. */
-export function House({ me, tab, refreshMe }: { me: any; tab: string; refreshMe: () => void }) {
+export function House({
+  me,
+  tab,
+  refreshMe,
+  one = false,
+}: {
+  me: any
+  tab: string
+  refreshMe: () => void
+  one?: boolean // just this part, for parents who have it in their own menu
+}) {
   const { data, error, reload } = useData('/admin')
   const chores = useData('/admin/chores')
   if (!data || !chores.data) {
@@ -29,6 +40,32 @@ export function House({ me, tab, refreshMe }: { me: any; tab: string; refreshMe:
     ['settings', 'Settings'],
   ]
   const open = tabs.some(([key]) => key === tab) ? tab : 'people'
+  if (one)
+    return (
+      <>
+        <h1>{tab === 'chores' ? 'Chores and rewards' : tab === 'bank' ? 'Bank' : 'Family'}</h1>
+        {tab === 'chores' ? (
+          <HouseChores show={on} data={chores.data} reload={refresh} />
+        ) : tab === 'bank' ? (
+          <>
+            <OpenLoans loans={chores.data.loans.filter((l: any) => l.status === 'open')} reload={refresh} />
+            <HouseBank me={me} done={refresh} />
+          </>
+        ) : (
+          <>
+            <HousePeople me={me} data={data} reload={refresh} />
+            <section>
+              <h2>Options</h2>
+              <div className="cols even">
+                {me.license && <License license={me.license} ends={me.trialEnds} />}
+                <PlaySwitch me={me} done={() => void refresh()} />
+                <LedgerCheck audit={data.audit} reload={reload} />
+              </div>
+            </section>
+          </>
+        )}
+      </>
+    )
   return (
     <>
       <h1>House</h1>

@@ -1,7 +1,8 @@
 // The House page: people, invites, cash, starter traders and the ledger check.
 import { type FastifyInstance } from 'fastify'
 import { all, one, Oops, pool } from '../db.ts'
-import { audit } from '../ledger.ts'
+import { audit, ledgerPage } from '../ledger.ts'
+import * as kids from '../kids.ts'
 import { changed } from '../live.ts'
 import { setPassword } from '../reset.ts'
 import { addStarter } from '../starter.ts'
@@ -12,7 +13,7 @@ export function adminRoutes(app: FastifyInstance) {
   app.get('/api/admin', { preHandler: admin }, async () => ({
     people: await all(
       pool,
-      `select u.id, u.name, u.role, u.avatar, a.balance wallet, b.balance minutes from users u
+      `select u.id, u.name, u.role, u.avatar, ${users.PLAYS} plays, a.balance wallet, b.balance minutes from users u
         join accounts a on a.user_id=u.id and a.kind='wallet' and not a.chores
         join accounts b on b.user_id=u.id and b.kind='wallet' and b.chores where not is_bot
           order by lower(u.name)`,
@@ -43,6 +44,21 @@ export function adminRoutes(app: FastifyInstance) {
     ),
     audit: (await one(pool, 'select problems, created_at from audits order by id desc limit 1')) ?? null,
   }))
+  const timed = { type: 'object', properties: { tz: str(60), before: int() } }
+  app.get('/api/admin/kids', { preHandler: admin, schema: { querystring: timed } }, request =>
+    kids.allKids(pool, (request.query as { tz?: string }).tz ?? 'UTC'),
+  )
+  app.get('/api/admin/kids/:id', { preHandler: admin, schema: { ...params, querystring: timed } }, request =>
+    kids.oneKid(pool, id(request), (request.query as { tz?: string }).tz ?? 'UTC'),
+  )
+  app.get(
+    '/api/admin/kids/:id/ledger',
+    { preHandler: admin, schema: { ...params, querystring: timed } },
+    async request => {
+      await kids.findKid(pool, id(request))
+      return ledgerPage(pool, id(request), (request.query as { before?: number }).before)
+    },
+  )
   app.post('/api/admin/audit', { preHandler: admin }, async () => {
     const db = await pool.connect()
     try {
@@ -85,10 +101,11 @@ export function adminRoutes(app: FastifyInstance) {
     { preHandler: admin, schema: { ...params, ...body({ role: { enum: ['member', 'admin'] } }) } },
     async request => {
       if (id(request) === request.user.id) throw new Oops('Another admin has to change your role.')
-      await pool.query('update users set role=$2 where id=$1 and not is_bot', [
-        id(request),
-        input<any>(request).role,
-      ])
+      // Someone who becomes an admin was playing until now, and keeps what they had in sight.
+      await pool.query(
+        `update users set role=$2, i_play=(role='member' or i_play) where id=$1 and not is_bot`,
+        [id(request), input<any>(request).role],
+      )
       return { ok: true }
     },
   )

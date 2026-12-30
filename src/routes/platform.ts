@@ -96,6 +96,10 @@ export function platformRoutes(app: FastifyInstance) {
     await platform.setSignups(admin(request), input<any>(request).on)
     return { ok: true }
   })
+  app.put('/api/platform/contact', { schema: body({ email: str(200, 0) }) }, async request => {
+    await platform.setContact(admin(request), input<any>(request).email)
+    return { ok: true }
+  })
   app.put(
     '/api/platform/market-key',
     { schema: body({ key: { type: 'string', pattern: '^([A-Za-z0-9]{8,64})?$' } }) },

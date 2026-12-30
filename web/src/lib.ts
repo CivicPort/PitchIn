@@ -59,11 +59,19 @@ export function uuid() {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
 }
 
+/** The kid whose pages a parent is looking at. Reloading the page ends it. */
+let lookedAt: number | null = null
+export const lookAt = (kid: number | null) => {
+  lookedAt = kid
+}
+
 export class ApiError extends Error {
   status: number
-  constructor(m: string, s: number) {
+  data: any
+  constructor(m: string, s: number, data?: any) {
     super(m)
     this.status = s
+    this.data = data
   }
 }
 export async function api<T = any>(
@@ -71,11 +79,17 @@ export async function api<T = any>(
   body?: unknown,
   method = body === undefined ? 'GET' : 'POST',
 ): Promise<T> {
+  // The server refuses it too. Saying so here saves the trip.
+  if (lookedAt && method !== 'GET') throw new ApiError('You are only looking. Nothing was changed.', 403)
   let r: Response
   try {
     r = await fetch('/api' + path, {
       method,
-      headers: { 'x-pitchin': '1', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      headers: {
+        'x-pitchin': '1',
+        ...(lookedAt ? { 'x-look-as': String(lookedAt) } : {}),
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
@@ -83,7 +97,7 @@ export async function api<T = any>(
   }
   const d = await r.json().catch(() => ({}))
   if (r.status === 401 && !path.startsWith('/login')) dispatchEvent(new Event('signed-out'))
-  if (!r.ok) throw new ApiError(d.error ?? 'Something went wrong.', r.status)
+  if (!r.ok) throw new ApiError(d.error ?? 'Something went wrong.', r.status, d)
   return d
 }
 
@@ -170,6 +184,6 @@ export const savedFamily = () => {
     return ''
   }
 }
-/** Where this device remembers something about a person. Two families can have the same user number. */
+/** Where this device remembers something about a person. Looking at a kid's pages leaves what theirs remembers alone. Two families can have the same user number. */
 export const placeFor = (what: string, user: number) =>
-  ['pitchin', savedFamily().toLowerCase(), what, user].filter(Boolean).join('-')
+  ['pitchin', lookedAt && 'looking', savedFamily().toLowerCase(), what, user].filter(Boolean).join('-')

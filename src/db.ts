@@ -81,9 +81,11 @@ export type Db = { query(sql: string, args?: unknown[]): Promise<pg.QueryResult>
 
 export class Oops extends Error {
   status: number
-  constructor(message: string, status = 400) {
+  more: object // anything else the page needs to help the person
+  constructor(message: string, status = 400, more = {}) {
     super(message)
     this.status = status
+    this.more = more
   }
 }
 

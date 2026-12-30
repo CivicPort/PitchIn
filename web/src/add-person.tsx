@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { api, useAction } from './lib.ts'
-import { Err, Field } from './parts.tsx'
+import { Err, Field, Fold } from './parts.tsx'
 
 /** Lets an admin make an account for someone, so a child does not need a code to join. */
 export function AddPerson({ done }: { done: () => Promise<void> }) {
@@ -19,8 +19,7 @@ export function AddPerson({ done }: { done: () => Promise<void> }) {
     })
   }
   return (
-    <details className="card panel gap">
-      <summary>Add a person</summary>
+    <Fold title="Add a person" hint="You choose their first password">
       <form onSubmit={submit}>
         <div className="two">
           <Field label="Their name">
@@ -45,6 +44,6 @@ export function AddPerson({ done }: { done: () => Promise<void> }) {
         </button>
         {added && <p role="status">{added}</p>}
       </form>
-    </details>
+    </Fold>
   )
 }

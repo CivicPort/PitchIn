@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { Avatar } from './avatar.tsx'
 import { api, useAction, useData } from './lib.ts'
-import { Err, Field } from './parts.tsx'
+import { Err, Field, Switch } from './parts.tsx'
 import { OwnEmail } from './reset.tsx'
 
 /** What someone changes about themselves. Everyone has this page, kids too. */
@@ -11,13 +11,74 @@ export function Account({ me, refreshMe }: { me: any; refreshMe: () => void }) {
     <>
       <h1>Your settings</h1>
       <div className="cols even">
-        <Look me={me} avatars={data?.avatars} refreshMe={refreshMe} />
+        <div className="side">
+          <Look me={me} avatars={data?.avatars} refreshMe={refreshMe} />
+          {me.settings.chores && me.role === 'admin' && <Plays me={me} refreshMe={refreshMe} />}
+          {me.settings.chores && me.plays && <Color me={me} refreshMe={refreshMe} />}
+        </div>
         <div className="side">
           {me.role === 'admin' && data?.parent && <OwnEmail parent={data.parent} reload={reload} />}
           <Password name={data?.parent?.email ?? me.name} />
         </div>
       </div>
     </>
+  )
+}
+
+const COLORS = ['', 'teal', 'blue', 'purple', 'pink', 'green', 'orange']
+function Color({ me, refreshMe }: { me: any; refreshMe: () => void }) {
+  const action = useAction()
+  return (
+    <section className="card panel">
+      <h2>Color of your minutes</h2>
+      <div className="colors" role="group" aria-label="Color of your minutes">
+        {COLORS.map(color => (
+          <button
+            type="button"
+            key={color}
+            className={`hero ${color}`}
+            aria-label={color || 'yellow'}
+            aria-pressed={color === (me.color ?? '')}
+            disabled={action.busy}
+            onClick={() =>
+              void action.run(async () => {
+                await api('/account/color', { color }, 'PUT')
+                refreshMe()
+              })
+            }
+          >
+            {color === (me.color ?? '') && '✓'}
+          </button>
+        ))}
+      </div>
+      <Err>{action.error}</Err>
+    </section>
+  )
+}
+
+function Plays({ me, refreshMe }: { me: any; refreshMe: () => void }) {
+  const action = useAction()
+  return (
+    <section className="card panel">
+      <Switch
+        label="I play too"
+        hint={
+          me.plays
+            ? 'On. Your own chores, savings and bets are under My minutes.'
+            : 'Off. Turn it on to do chores, save and bet alongside your kids.'
+        }
+        on={me.plays}
+        disabled={action.busy}
+        onChange={on =>
+          void action.run(async () => {
+            await api('/account/plays', { on }, 'PUT')
+            refreshMe()
+          })
+        }
+      />
+      {!me.plays && me.minutes > 0 && <p className="mute">Your minutes are kept for when you turn it on.</p>}
+      <Err>{action.error}</Err>
+    </section>
   )
 }
 

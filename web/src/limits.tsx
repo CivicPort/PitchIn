@@ -28,7 +28,7 @@ export function Limits({ me, refreshMe }: { me: any; refreshMe: () => void }) {
           <p>You can put up to {mins(me.settings.betCap)} on a new bet. Some bets allow less.</p>
           {me.role === 'admin' && (
             <p>
-              <a href="#/admin/betting">Change it in House</a>
+              <a href="#/bets">Change it</a>
             </p>
           )}
         </div>

@@ -4,17 +4,13 @@ import * as chores from '../chores.ts'
 import { categories, config } from '../config.ts'
 import { all, one, Oops, pool } from '../db.ts'
 import { stopped } from '../families.ts'
+import * as platform from '../platform.ts'
+import { ledgerPage } from '../ledger.ts'
 import { MAX_BUDGET } from '../starter.ts'
+import { betWorth, MARKETS } from '../market-prices.ts'
 import * as users from '../users.ts'
 import { int, params, id } from './shared.ts'
 
-/** Every market with its best offers, and the chance to show for it. */
-const MARKETS = `select m.id, m.question_id, m.idx, m.name, m.last_y as last, m.volume, a.balance as escrow,
-  b.bid, b.ask,
-  case when b.ask - b.bid <= 10 then round((b.ask + b.bid)/2.0)::int else m.last_y end as chance
-  from markets m join accounts a on a.market_id=m.id
-  left join lateral (select (select max(y) from orders where market_id=m.id and status='open' and bid) as bid,
-  (select min(y) from orders where market_id=m.id and status='open' and not bid) as ask) b on true`
 /** True when the signed-in person has something to do in this market. */
 const NEEDS = `(
     (q.state='CLOSED' and q.resolver_id=$1)
@@ -24,17 +20,32 @@ const NEEDS = `(
       select 1 from positions p join markets m on m.id=p.market_id
       where m.question_id=q.id and p.user_id=$1 and p.yes+p.no>0)))`
 
-const LEDGER_PAGE = 20
+/** How many things wait for this parent, for the number next to Home. */
+const waitingFor = async (admin: number) =>
+  (
+    await one(
+      pool,
+      `select (select count(*) from chore_done where status='waiting')
+        + (select count(*) from reward_claims where status='waiting')
+        + (select count(*) from raises where status='waiting')
+        + (select count(*) from loans where status='waiting')
+        + (select count(*) from questions q where ${NEEDS} and q.state<>'POSTED') n`,
+      [admin],
+    )
+  ).n as number
 
 export function readingRoutes(app: FastifyInstance) {
   app.get('/api/me', async request => {
+    const parent = request.user.role === 'admin'
+    // Only parents are told about the trial or the license.
+    const contact = parent && config.manyFamilies ? await platform.contact() : null
     if (stopped(request.family)) {
       const { status, note } = request.family
-      return { ...request.user, paused: request.user.role === 'admin' ? { status, note } : {} }
+      return { ...request.user, paused: parent ? { status, note, contact } : {} }
     }
     const person = await one(
       pool,
-      `select u.id, u.name, u.role, u.avatar, w.balance wallet, h.balance hold, mw.balance minutes,
+      `select u.id, u.name, u.role, u.avatar, u.color, ${users.PLAYS} plays, w.balance wallet, h.balance hold, mw.balance minutes,
         mh.balance minutes_hold,
         (select count(*)::int from chore_done where user_id=u.id and status='assigned') todo, u.paused_until,
         case when u.next_limit_at<=now() then u.next_daily_limit else u.daily_limit end daily_limit,
@@ -46,22 +57,16 @@ export function readingRoutes(app: FastifyInstance) {
           join accounts mh on mh.user_id=u.id and mh.kind='hold' and mh.chores where u.id=$1`,
       [request.user.id],
     )
-    const shares = await one(
-      pool,
-      `select coalesce(sum(v) filter (where not chores),0)::bigint*1000 v,
-        coalesce(sum(v) filter (where chores),0)::bigint*1000 mv from (
-        select q.chores, (p.yes+p.yes_held)*coalesce(x.chance,50)+(p.no+p.no_held)*(100-coalesce(x.chance,50)) v
-        from positions p join (${MARKETS}) x on x.id=p.market_id join questions q on q.id=x.question_id
-          where p.user_id=$1 and p.yes+p.yes_held+p.no+p.no_held>0) y`,
-      [request.user.id],
-    )
+    const shares = await betWorth(pool, request.user.id)
     const set = await chores.settings(pool)
     const unsettled = (
       await one(pool, `select exists (select 1 from questions where state not in ('PAID','VOID')) x`)
     ).x
     return {
       ...person,
-      trialEnds: (request.user.role === 'admin' && request.family.trialEnds) || null,
+      waiting: parent ? await waitingFor(request.user.id) : 0,
+      trialEnds: (parent && request.family.trialEnds) || null,
+      license: parent && config.manyFamilies ? { status: request.family.status, contact } : null,
       shares: shares.v,
       minutes_shares: shares.mv,
       settings: {
@@ -232,18 +237,6 @@ export function readingRoutes(app: FastifyInstance) {
   app.get(
     '/api/ledger',
     { schema: { querystring: { type: 'object', properties: { before: int() } } } },
-    async request => {
-      const lines = await all(
-        pool,
-        `select t.id, t.kind, t.created_at, sum(e.amount)::bigint amount, q.title, a.chores, t.note, b.name as by from entries e
-          join accounts a on a.id=e.account_id join transfers t on t.id=e.transfer_id
-          left join markets m on m.id=t.market_id left join questions q on q.id=m.question_id
-          left join users b on b.id=t.by_user
-            where a.user_id=$1 and a.kind='wallet' and t.id<$2
-            group by t.id, q.title, a.chores, b.name order by t.id desc limit ${LEDGER_PAGE + 1}`,
-        [request.user.id, (request.query as { before?: number }).before ?? Number.MAX_SAFE_INTEGER],
-      )
-      return { lines: lines.slice(0, LEDGER_PAGE), more: lines.length > LEDGER_PAGE }
-    },
+    request => ledgerPage(pool, request.user.id, (request.query as { before?: number }).before),
   )
 }

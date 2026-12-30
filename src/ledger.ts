@@ -161,3 +161,19 @@ export async function audit(db: Db): Promise<string[]> {
     for (const row of await all(db, sql + ' limit 5')) out.push(`${name}: ${row.id}`)
   return out
 }
+
+const PAGE = 20
+/** Everything in and out of someone's wallet, newest first, a page at a time. `before` is the last line already seen. */
+export async function ledgerPage(db: Db, user: number, before = Number.MAX_SAFE_INTEGER) {
+  const lines = await all(
+    db,
+    `select t.id, t.kind, t.created_at, sum(e.amount)::bigint amount, q.title, a.chores, t.note, b.name as by from entries e
+      join accounts a on a.id=e.account_id join transfers t on t.id=e.transfer_id
+      left join markets m on m.id=t.market_id left join questions q on q.id=m.question_id
+      left join users b on b.id=t.by_user
+        where a.user_id=$1 and a.kind='wallet' and t.id<$2
+        group by t.id, q.title, a.chores, b.name order by t.id desc limit ${PAGE + 1}`,
+    [user, before],
+  )
+  return { lines: lines.slice(0, PAGE), more: lines.length > PAGE }
+}

@@ -24,3 +24,30 @@ export const input = <T>(request: FastifyRequest) => request.body as T
 export const admin = async (request: FastifyRequest) => {
   if (request.user.role !== 'admin') throw new Oops('Only an admin can do this.', 403)
 }
+
+/** What a parent may open while looking at a kid's pages. Your settings are not here, because those are private. */
+const LOOKING = [
+  'me',
+  'chores',
+  'bank',
+  'questions',
+  'questions/:id',
+  'portfolio',
+  'ledger',
+  'results',
+  'people',
+]
+/** A parent sees exactly what a kid sees, and can change nothing: the rest of the request runs as if the kid asked. */
+export async function lookAs(
+  request: FastifyRequest,
+  find: (id: number) => Promise<FastifyRequest['user'] | undefined>,
+) {
+  const asked = request.headers['x-look-as']
+  if (asked === undefined) return
+  await admin(request)
+  if (request.method !== 'GET' || !LOOKING.some(page => request.routeOptions.url === `/api/${page}`))
+    throw new Oops('You are only looking. Nothing was changed.', 403)
+  const kid = /^\d{1,15}$/.test(String(asked)) ? await find(Number(asked)) : undefined
+  if (!kid) throw new Oops('Person not found.', 404)
+  request.user = kid
+}

@@ -56,3 +56,10 @@ export async function setPhoto(user: number, base64: string) {
 }
 export const photoOf = async (user: number) =>
   (await one(pool, 'select jpeg from photos where user_id=$1', [user]))?.jpeg as Buffer | undefined
+
+export const COLORS = ['teal', 'blue', 'purple', 'pink', 'green', 'orange']
+/** The color of their minutes card. Nothing means yellow. */
+export const setColor = (user: number, color: string | null) =>
+  pool.query('update users set color=$2 where id=$1', [user, color])
+export const setPlays = (user: number, on: boolean) =>
+  pool.query(`update users set i_play=$2 where id=$1 and role='admin'`, [user, on])

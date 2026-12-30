@@ -150,7 +150,7 @@ export function Confetti() {
   )
 }
 
-/** A price over time, as steps. Markets show a chance from 0% to 100%. */
+/** Something over time, as steps, or `sloped` from point to point. Markets show a chance from 0% to 100%. */
 export function Chart({
   points,
   from,
@@ -160,6 +160,8 @@ export function Chart({
   low = 0,
   high = 100,
   show = v => v + '%',
+  tick = show,
+  sloped = false,
   heading = 'Chance',
 }: {
   points: { y: number; at: string }[]
@@ -170,6 +172,8 @@ export function Chart({
   low?: number
   high?: number
   show?: (value: number) => string
+  tick?: (value: number) => string // the same, but short enough for the side
+  sloped?: boolean
   heading?: string
 }) {
   const box = useRef<HTMLDivElement>(null)
@@ -193,7 +197,9 @@ export function Chart({
   const y = (v: number) => TOP + ((high - v) / (high - low)) * (HEIGHT - TOP - BOTTOM)
   const plotted = points.map(p => ({ v: p.y, t: +new Date(p.at) }))
   const d =
-    plotted.map((p, i) => (i ? `H${x(p.t)}V${y(p.v)}` : `M${x(p.t)},${y(p.v)}`)).join('') + `H${x(end)}`
+    plotted
+      .map((p, i) => (!i ? `M${x(p.t)},${y(p.v)}` : sloped ? `L${x(p.t)},${y(p.v)}` : `H${x(p.t)}V${y(p.v)}`))
+      .join('') + `H${x(end)}`
   const last = plotted.at(-1)
   const hovered = hover === null ? undefined : plotted[hover]
   const move = (cx: number) => {
@@ -232,7 +238,7 @@ export function Chart({
               <g key={v}>
                 <line x1={LEFT} x2={width - RIGHT} y1={y(v)} y2={y(v)} stroke="#cfe3e2" />
                 <text x={width - RIGHT + 8} y={y(v) + 4}>
-                  {show(v)}
+                  {tick(v)}
                 </text>
               </g>
             ))}

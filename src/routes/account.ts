@@ -1,6 +1,16 @@
 // Your settings: what each person changes about themselves.
 import { type FastifyInstance, type FastifyRequest } from 'fastify'
-import { AVATARS, changePassword, checkOwnPassword, photoOf, setAvatar, setPhoto } from '../account.ts'
+import {
+  AVATARS,
+  changePassword,
+  checkOwnPassword,
+  COLORS,
+  photoOf,
+  setAvatar,
+  setColor,
+  setPhoto,
+  setPlays,
+} from '../account.ts'
 import { config } from '../config.ts'
 import { one, Oops, platform } from '../db.ts'
 import { emailOf } from '../emails.ts'
@@ -61,6 +71,19 @@ export function accountRoutes(app: FastifyInstance) {
     { config: fewTries, bodyLimit: 150_000, schema: body({ jpeg: str(140_000) }) },
     async request => {
       await setPhoto(request.user.id, input<{ jpeg: string }>(request).jpeg)
+      changed(0)
+      return { ok: true }
+    },
+  )
+  app.put('/api/account/color', { schema: body({ color: { enum: [...COLORS, ''] } }) }, async request => {
+    await setColor(request.user.id, input<{ color: string }>(request).color || null)
+    return { ok: true }
+  })
+  app.put(
+    '/api/account/plays',
+    { preHandler: admin, schema: body({ on: { type: 'boolean' } }) },
+    async request => {
+      await setPlays(request.user.id, input<{ on: boolean }>(request).on)
       changed(0)
       return { ok: true }
     },

@@ -15,6 +15,7 @@ import { bankRoutes } from './routes/bank.ts'
 import { choreRoutes } from './routes/chores.ts'
 import { mayOpenPlatform, platformOnly, platformRoutes, signUpRoute } from './routes/platform.ts'
 import { readingRoutes } from './routes/reading.ts'
+import { lookAs } from './routes/shared.ts'
 import { sessionFrom, signInRoutes } from './routes/signin.ts'
 import { tradingRoutes } from './routes/trading.ts'
 import * as users from './users.ts'
@@ -61,6 +62,7 @@ app.addHook('onRequest', async (request, reply) => {
     throw new Oops('This family is paused. Ask a parent.', 403)
   request.user = user
   request.family = session.family
+  await lookAs(request, kid => inFamily(session.family, () => users.kidUser(pool, kid)))
 })
 // Every route runs inside the family of the person asking, and only there.
 app.addHook('onRoute', route => {
@@ -72,7 +74,7 @@ app.addHook('onRoute', route => {
   }
 })
 app.setErrorHandler((e: any, request, reply) => {
-  if (e instanceof Oops) return reply.code(e.status).send({ error: e.message })
+  if (e instanceof Oops) return reply.code(e.status).send({ ...e.more, error: e.message })
   if (e.validation) return reply.code(400).send({ error: 'Check what you entered and try again.' })
   if (e.statusCode === 429)
     return reply.code(429).send({ error: 'Too many requests. Wait a minute and try again.' })

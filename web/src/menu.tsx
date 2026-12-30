@@ -6,11 +6,13 @@ export function Menu({
   count = 0,
   logOut,
   settings,
+  leave = 'Log out',
   children,
 }: {
   count?: number
   logOut: () => void
   settings?: string // the address of the person's own page, if they have one
+  leave?: string // what the last button says
   children: ReactNode
 }) {
   const [open, setOpen] = useState(false)
@@ -72,11 +74,11 @@ export function Menu({
           </a>
         )}
         <button type="button" className="logout" onClick={logOut}>
-          Log out
+          {leave}
         </button>
       </nav>
       <button type="button" className="link logout" onClick={logOut}>
-        Log out
+        {leave}
       </button>
     </>
   )

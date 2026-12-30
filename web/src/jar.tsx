@@ -108,7 +108,7 @@ export function FamilyJar({
         <p>
           {me.role === 'admin' ? (
             <>
-              There is no jar right now. <a href="#/admin/chores">Start one in House</a>
+              There is no jar right now. <a href="#/admin/chores">Start one</a>
             </>
           ) : (
             'There is no jar right now. Ask an admin to start one, like pizza night.'

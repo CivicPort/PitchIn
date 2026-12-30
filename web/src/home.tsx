@@ -30,7 +30,7 @@ export function Home({ me }: { me: any }) {
         Hi {me.name}!
       </h1>
       <Err>{error}</Err>
-      <section className="card hero" aria-labelledby="all-minutes">
+      <section className={`card hero ${me.color ?? ''}`} aria-labelledby="all-minutes">
         <h2 id="all-minutes">
           All your minutes <b>{amt(me.minutes + saved + inBets, true)}</b>
         </h2>

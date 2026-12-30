@@ -1,9 +1,9 @@
 // Many families in one copy of the app, turned on with FAMILIES=many. Each family has its own full set of tables and a
 // database role that can open only those, so a mistake in a query cannot show one family another's data.
 // Commands: node src/families.ts list, add <name>..., code <name>
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import { config } from './config.ts'
-import { all, one, Oops, platform, pool, type Family } from './db.ts'
+import { all, one, Oops, platform, pool, type Db, type Family } from './db.ts'
 import { allow, alone, update } from './migrate.ts'
 
 /** What the home version uses in place of a family. Nothing reads it there. */
@@ -79,6 +79,15 @@ export function tidyEmail(typed: string) {
   return email
 }
 
+/** Names close to a taken one that nobody has. A deleted family keeps its name, because it can come back. */
+async function freeNames(db: Db, taken: string) {
+  const base = taken.slice(0, 26).replace(/-+$/, '')
+  const ideas = [...new Set(Array.from({ length: 12 }, () => `${base}-${randomInt(100, 1000)}`))]
+  const used = await all(db, 'select name from platform.families where name=any($1)', [ideas])
+  return ideas.filter(idea => !used.some(f => f.name === idea)).slice(0, 3)
+}
+
+const TRIAL_DAYS = 60
 /** Makes the family's tables, then lists it. It cannot be signed in to before everything is ready. */
 export async function addFamily(typed: string, typedEmail = '') {
   const name = tidyName(typed)
@@ -87,7 +96,9 @@ export async function addFamily(typed: string, typedEmail = '') {
   const email = tidyEmail(typedEmail)
   await alone(async db => {
     if (await one(db, 'select 1 from platform.families where name=$1', [name]))
-      throw new Oops('That family name is taken.', 409)
+      throw new Oops('That family name is taken. Try a different one.', 409, {
+        free: await freeNames(db, name),
+      })
     const { id } = await one(
       db,
       `select nextval(pg_get_serial_sequence('platform.families', 'id'))::int as id`,
@@ -97,8 +108,9 @@ export async function addFamily(typed: string, typedEmail = '') {
     await update(db, family.schema)
     await allow(db, family)
     await db.query(
-      'insert into platform.families (id, name, schema_name, email) overriding system value values ($1,$2,$3,$4)',
-      [id, name, family.schema, email],
+      `insert into platform.families (id, name, schema_name, email, trial_ends_at) overriding system value
+        values ($1,$2,$3,$4, now() + make_interval(days => $5))`,
+      [id, name, family.schema, email, TRIAL_DAYS],
     )
   })
   return { name, code: await newSetupCode(name) }

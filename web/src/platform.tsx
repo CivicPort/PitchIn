@@ -101,6 +101,7 @@ function Page() {
               <SignUps on={data.signups} reload={reload} />
               <Mail mail={data.mail} />
               <Market market={data.market} reload={reload} />
+              <Contact now={data.contact} reload={reload} />
             </div>
           </>
         ) : page === '/log' ? (
@@ -627,6 +628,41 @@ function Mail({ mail }: { mail: { from: string; link: string } | null }) {
           <code>mail.env.example</code> to <code>mail.env</code>, fill it in, and run <code>make up</code>.
         </p>
       )}
+    </Panel>
+  )
+}
+
+/** New families try Pitch In for 60 days, and this is where they write to keep it. */
+function Contact({ now, reload }: { now: string | null; reload: () => Promise<void> }) {
+  const action = useAction()
+  const [saved, setSaved] = useState(false)
+  return (
+    <Panel title="Contact address">
+      <form
+        onSubmit={e => {
+          e.preventDefault()
+          const email = String(new FormData(e.currentTarget).get('email'))
+          setSaved(false)
+          void action.run(async () => {
+            await api('/platform/contact', { email }, 'PUT')
+            await reload()
+            setSaved(true)
+          })
+        }}
+      >
+        <p>
+          New families get a 60-day trial. Parents see this address in its last week and after it ends. Kids
+          never do.
+        </p>
+        <Field label="Email">
+          <input name="email" type="email" maxLength={200} defaultValue={now ?? ''} />
+        </Field>
+        <Err>{action.error}</Err>
+        {saved && <p role="status">Saved.</p>}
+        <button className="b alt" disabled={action.busy}>
+          Save
+        </button>
+      </form>
     </Panel>
   )
 }

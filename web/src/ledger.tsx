@@ -95,10 +95,10 @@ export function Ledger({ over, refreshMe }: { over: boolean; refreshMe: () => vo
 }
 
 /** Everything in and out, newest first, 20 at a time. */
-function Lines() {
+export function Lines({ path = '/ledger' }: { path?: string }) {
   const [seen, setSeen] = useState<number[]>([]) // the last line of each page before this one
   const before = seen.at(-1)
-  const { data, error } = useData('/ledger' + (before ? `?before=${before}` : ''))
+  const { data, error } = useData(path + (before ? `?before=${before}` : ''))
   if (!data) return error ? <Err>{error}</Err> : <p>Loading…</p>
   if (!data.lines.length && !before) return <p>Nothing has gone in or out yet.</p>
   return (

@@ -80,6 +80,14 @@ export function Panel({ question, market, me, refresh }: any) {
             'Betting on this has ended',
             <p key="p">Bets already made still count. {question.resolver} will post the result.</p>,
           )
+    const holds = question.markets.some((m: any) => m.position)
+    if (me.role === 'admin' && me.settings.chores && question.chores && !me.plays && !holds)
+      return wrap(
+        'This one is for the kids',
+        <p key="p">
+          To bet your own minutes too, turn on “I play too” in <a href="#/me">Your settings</a>.
+        </p>,
+      )
     return <Trade question={question} market={market} me={me} refresh={refresh} />
   }
   if (question.state === 'CLOSED')

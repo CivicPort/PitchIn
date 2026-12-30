@@ -26,22 +26,33 @@ Needs Docker (or Podman's Docker mode), kind, kubectl, Helm, Node 24 or newer, a
     make up            # creates the cluster and starts Pitch In at http://localhost:8090
 
 Open the page and pick a name and password. The first person to sign up is the admin, so do this
-before opening it to your Wi-Fi. Then add everyone else under **People** in **House**, as members or
+before opening it to your Wi-Fi. Then add everyone else under **Family**, as members or
 admins, or send them an invite or the family code. Each market needs a resolver and a reviewer, and neither can trade in it. One
 admin can be both, so a single parent is enough. Otherwise they are two different people. The starter trader can stand in for one trader.
 
+## What parents see
+
+With chores on, an admin's menu is **Home**, **Chores**, **Bank**, **Bets** and **Family**.
+
+- **Home** lists what is waiting for an answer, then a card for each kid in name order. Kids are never ranked or compared.
+- A kid's page shows where their minutes are, how the total changed, what they earned and spent each week, and every line of their ledger.
+- **See what [kid] sees** opens the app as that kid sees it. It is look-only: the server refuses any change.
+- **I play too**, in **Your settings**, adds a **My minutes** tab for a parent who wants to do chores, save and bet too. It is off for new parents.
+
+Everyone who plays can pick the color of their minutes in **Your settings**.
+
 ## Playing for chores
 
-In **House**, turn on **Chores instead of money**. New bets are then made in minutes, with no fees.
+In **Family**, turn on **Minutes instead of money**. New bets are then made in minutes, with no fees.
 
 - Everyone starts at 0 and earns minutes by doing chores. An admin confirms each one.
 - A winning share pays 1 minute. Losing costs minutes already earned, so nobody ends up owing chores because of a bet.
-- Minutes can be spent on rewards, such as skipping a chore. The admin sets both lists in **House**. An admin taps **Redeemed** once a reward is given. Rewards ticked **Automatic** are redeemed right away.
-- An admin can give a chore to someone in **House**, or tick some chores and people and press **Randomize**, which deals them out so everyone gets about the same minutes. It shows on their **Chores** page with a **Complete** button. If the admin picks **Not done**, it goes back on their list.
-- The family jar is a shared goal, such as pizza night. An admin starts it in **House** and people put minutes in. Cancelling it gives everyone their minutes back.
+- Minutes can be spent on rewards, such as skipping a chore. The admin sets both lists in **Chores**. An admin taps **Redeemed** once a reward is given. Rewards ticked **Automatic** are redeemed right away.
+- An admin can give a chore to someone in **Chores**, or tick some chores and people and press **Randomize**, which deals them out so everyone gets about the same minutes. It shows on their **Chores** page with a **Complete** button. If the admin picks **Not done**, it goes back on their list.
+- The family jar is a shared goal, such as pizza night. An admin starts it in **Chores** and people put minutes in. Cancelling it gives everyone their minutes back.
 - Doing chores on days in a row builds a streak and earns badges, and so does doing 1, 10, 25, 50 or 100 chores. A badge is kept even when the streak ends. These badges are not worth any minutes.
-- Parents can also make their own badges in **House**, with bonus minutes if they like, and give them to a child.
-- Each chore counts once a day for each person. **House** can allow more, up to 10. A chore an admin does not accept is not counted.
+- Parents can also make their own badges in **Chores**, with bonus minutes if they like, and give them to a child.
+- Each chore counts once a day for each person. The chore list can allow more, up to 10. A chore an admin does not accept is not counted.
 - **Bet limits** are only for bets. They never stop anyone from doing chores, getting rewards or using the Bank.
 - A starter trader's minutes come from the house, not from chores.
 
@@ -50,13 +61,13 @@ Markets already open finish the way they started. Cash and minutes are kept when
 ### Bets about a person
 
 A market can be about someone, such as "Will Steve clean his room by Friday?" Only that person or an admin can open
-it. They can bet Yes on themselves but never No, and they cannot decide the result. When someone opens a bet on themselves, an admin has to approve it in **House** first, and no minutes are used until then. If nobody wants the other side,
+it. They can bet Yes on themselves but never No, and they cannot decide the result. When someone opens a bet on themselves, an admin has to approve it on **Home** first, and no minutes are used until then. If nobody wants the other side,
 an admin can add a starter trader. Every minutes market has a bet limit for each person. The admin sets the highest
-limit in **House**, and whoever opens a market can choose a lower one.
+limit in **Bets**, and whoever opens a market can choose a lower one.
 
 ### After the lesson
 
-In **House**, open **Betting** and choose what people can bet on:
+In **Bets**, an admin can choose what people can bet on:
 
 - **Everything:** any market.
 - **Themselves:** bets on things people cannot control end. Anyone can still bet Yes on themselves, up to the bet limit, and a starter trader takes the other side.
@@ -66,7 +77,7 @@ When bets end, waiting orders are returned and bets already made still pay out. 
 
 ### The Bank
 
-An admin can turn on the **Bank** in **House**, under **Bank**. It then has its own page. Everyone then sees on **Home** what they have in it, and whether each part is up or down. It starts off. It has up to three choices, and bonds and the funds each have their own switch:
+An admin can turn on the **Bank** under **Bank**. Everyone then sees on **Home** what they have in it, and whether each part is up or down. It starts off. It has up to three choices, and bonds and the funds each have their own switch:
 
 - **Savings** grow by a set percentage each month (5% unless changed), counted for the time the minutes were there. They cannot lose anything.
 - **Bonds** lock minutes for 1, 3 or 6 months at a rate fixed when they are bought (6%, 7% and 8% a month unless changed). Cashing in early gives back only what was put in.
@@ -78,16 +89,16 @@ An admin can turn on the **Bank** in **House**, under **Bank**. It then has its 
 | Market | 0.25% up | 5% either way | about 19 |
 | Wild | 0.35% up | 12% either way | about 36 |
 
-These numbers are for made-up prices, which the app draws at random when they are due. Prices can come from two places, chosen in **House**:
+These numbers are for made-up prices, which the app draws at random when they are due. Prices can come from two places, chosen in **Bank**:
 
 - **Made up (offline)** is the default. Nothing goes online.
 - **Real market (online)** follows SPY, a fund that tracks the S&P 500. Each day Market moves by the same percentage, Steady by half of it and Wild by three times it. It needs a free key from [Alpha Vantage](https://www.alphavantage.co/support/#api-key), whose [terms](https://www.alphavantage.co/terms_of_service/) allow personal, non-commercial use. Selling a product with this in it needs their written permission. The app looks every 4 hours and sends only the key and the name SPY. The key is kept in the database, so backups contain it. With no internet or on a holiday, prices stay where they were. When one copy holds many families, the super admin sets one key under **Settings** at `/platform`, and all families share its lookups.
 
 Minutes in the funds are always pretend. Turning any of these off gives everyone back what theirs is worth at that moment, and turning the Bank off ends all three.
 
-Anyone can also **ask for a raise** on the **Chores** page. They pick a chore, say what it should pay and give a reason, and an admin answers in **House**. A yes changes what that chore pays everyone.
+Anyone can also **ask for a raise** on the **Chores** page. They pick a chore, say what it should pay and give a reason, and an admin answers on **Home**. A yes changes what that chore pays everyone.
 
-A parent can also **change someone's minutes** in **House**, under **People**: add some for a birthday, or take some away to put a mistake right. They have to say why, and the person sees the reason in their ledger.
+A parent can also **change someone's minutes** from the kid's page or **Family**: add some for a birthday, or take some away to put a mistake right. They have to say why, and the person sees the reason in their ledger.
 
 **Rising prices** is one more switch there, to teach inflation. While it is on, every reward costs a little more each month (3% unless changed), starting a month after it is turned on. The **Bank** page then compares what minutes grow to with what a reward will cost, so people can see when saving falls behind. With **Prices vary** on, the change is different each month, around the percent you set, and about one month in ten prices dip a little. The Bank page lists what they did, so people can see that slower inflation still means higher prices. Turning rising prices off puts rewards back at the prices you set.
 
@@ -103,7 +114,7 @@ A parent can also **change someone's minutes** in **House**, under **People**: a
 
 ## Many families in one copy
 
-This is off by default, and the home version does not need it. Turned on with `FAMILIES=many make up`, one copy holds many families. Each has its own tables. Parents sign up and log in with an email address, and kids only ever have a name. People type their family's name once, when they join. The super admin manages them at `/platform`, which shows each family's name, email, sign-up date and license, and the parents' names and email addresses. It never shows kids, how many people a family has, or what is inside. A trial can have a last day, after which the family is paused with its data kept. To make a super admin, or to reset their password, run the last command below and use the code on that page within an hour. Commands for the server:
+This is off by default, and the home version does not need it. Turned on with `FAMILIES=many make up`, one copy holds many families. Each has its own tables. Parents sign up and log in with an email address, and kids only ever have a name. People type their family's name once, when they join. The super admin manages them at `/platform`, which shows each family's name, email, sign-up date and license, and the parents' names and email addresses. It never shows kids, how many people a family has, or what is inside. A new family gets a 60-day trial. Parents see a notice in its last 7 days, and after it the family is paused with its data kept. The notice shows the contact address set under **Settings** at `/platform`. A family name that is taken gets three free ones suggested. To make a super admin, or to reset their password, run the last command below and use the code on that page within an hour. Commands for the server:
 
 ```sh
 node src/families.ts add smith-home   # prints a setup code for the family's first admin
@@ -116,7 +127,7 @@ The setting stays on for later `make up` runs. With only one family, `FAMILIES= 
 
 ## Forgotten passwords
 
-- **Kids:** a parent opens **House**, then **People**, and taps **New password** next to the kid's name.
+- **Kids:** a parent opens **Family** and taps **New password** next to the kid's name.
 - **Parents, with many families in one copy:** they tap **Forgot your password?** and get a link at their own email address, which is in **Your settings**. A parent who has not added one gets it at the family's address. For this, copy `mail.env.example` to `mail.env`, fill in what your email provider gives you, and run `make up`. Then send yourself a test from `/platform`, **Settings**. `mail.env` holds a password and stays out of git.
 - **Anyone, from the server:** this prints a link. Leave the family out at home.
 
@@ -128,7 +139,7 @@ Every link works once, for an hour, and logs that person out everywhere else.
 
 ## Letting the family sign up
 
-In **House**, turn on the family code and share it. Anyone who can open the page and has the code can sign up with
+In **Family**, turn on the family code and share it. Anyone who can open the page and has the code can sign up with
 their own name and password. They join as members with nothing in their wallet. **New code** stops the old one
 working, and turning it off stops sign-up. Neither affects people who already joined. For one person, or to give
 someone starting cash, create an invite instead.

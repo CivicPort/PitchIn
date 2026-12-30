@@ -101,6 +101,7 @@ export async function overview() {
   const started = new Map(joined.map(j => [j.id, j.started]))
   return {
     signups: await signupsOpen(),
+    contact: await contact(),
     market: await marketStatus(),
     mail: config.mail && { from: config.mail.from, link: config.mail.link },
     families: families.map(({ schema_name, ...f }) => ({
@@ -181,6 +182,15 @@ export const setSignups = (who: string, on: boolean) =>
   tx(async db => {
     const r = await db.query('update settings set signups=$1 where signups<>$1', [on])
     if (r.rowCount) await write(db, who, '', on ? 'Opened sign-ups' : 'Closed sign-ups')
+  })
+
+/** Where parents write when their trial is ending. Kids are never shown it. */
+export const contact = async () =>
+  (await one(platform, 'select contact from settings')).contact as string | null
+export const setContact = (who: string, typed: string) =>
+  tx(async db => {
+    await db.query('update settings set contact=$1', [tidyEmail(typed)])
+    await write(db, who, '', 'Changed the contact address')
   })
 
 /** Without a key, families that follow the real market keep the prices they have. */

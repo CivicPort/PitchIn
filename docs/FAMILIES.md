@@ -51,7 +51,7 @@ Limits of that test: it did not go past 200 families. The role protects against 
 - The first super admin is made with a command on the server, never by whoever signs up first.
 - For each family it shows the family name, email, sign-up date, when a trial ends, and license: trial, active, overdue, paused or canceled.
 - It can change a status by hand, pause a family, and delete a family after its name is typed. A deleted family can be brought back for 30 days, then it is erased for good. This takes the place of a separate backup of that family.
-- A trial can have a last day. After it the family is paused like any other: its data is kept, and changing the date or the status brings it back. Parents see a notice in the last week. Without a date a trial does not end.
+- A new family's trial lasts 60 days, and the last day can be changed. After it the family is paused like any other: its data is kept, and changing the date or the status brings it back. Parents see a notice in the last week, with the contact address set under **Settings**. Kids are only told to ask a parent. Without a date a trial does not end.
 - A Users page lists the parents in each family, and can sign one out on every device. It says nothing about kids, not even how many there are.
 - It does not show kids' names, or anyone's chores, balances or bets.
 - A log records every change a super admin makes.

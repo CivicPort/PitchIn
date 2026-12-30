@@ -61,10 +61,10 @@ const until = async (what: string, ok: () => Promise<unknown>) => {
     if (await ok().catch(() => false)) return
   throw new Error(`timed out waiting for ${what}`)
 }
-async function ask(cookie: string, method: string, path: string, body?: unknown, base = BASE) {
+async function ask(cookie: string, method: string, path: string, body?: unknown, base = BASE, more = {}) {
   const r = await fetch(base + path, {
     method,
-    headers: { cookie, 'x-pitchin': '1', ...(body ? { 'content-type': 'application/json' } : {}) },
+    headers: { cookie, 'x-pitchin': '1', ...more, ...(body ? { 'content-type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   })
   return { status: r.status, text: await r.text(), cookie: (r.headers.getSetCookie()[0] ?? '').split(';')[0] }
@@ -211,7 +211,7 @@ test('a paused family keeps its data, parents see why, and it can come back', as
     ask(boss, 'PUT', `/api/platform/families/${jones}`, { status, note })
   assert.equal((await set('paused', 'Your card did not work')).status, 200)
   const me = async (cookie: string) => JSON.parse((await ask(cookie, 'GET', '/api/me')).text).paused
-  assert.deepEqual(await me(mom), { status: 'paused', note: 'Your card did not work' })
+  assert.deepEqual(await me(mom), { status: 'paused', note: 'Your card did not work', contact: null })
   assert.deepEqual(await me(kid), {})
   for (const path of ['/api/chores', '/api/questions', '/api/admin', '/api/people'])
     assert.equal((await ask(mom, 'GET', path)).status, 403, path)
@@ -224,6 +224,34 @@ test('a paused family keeps its data, parents see why, and it can come back', as
   assert.equal((await set('active')).status, 200)
   assert.equal(await peopleIn('jones-home'), 2)
   assert.ok(!(await one(platform, `select 1 from log where what like '%card%'`)))
+})
+test('a parent sees what a kid sees, and can change nothing that way', async () => {
+  const id = async (cookie: string) => JSON.parse((await ask(cookie, 'GET', '/api/me')).text).id
+  const [kidId, momId] = [await id(kid), await id(mom)]
+  const as = (who: number | string, method: string, path: string, cookie = mom, body?: unknown) =>
+    ask(cookie, method, path, body, BASE, { 'x-look-as': String(who) })
+  const seen = await as(kidId, 'GET', '/api/me')
+  assert.equal(seen.status, 200)
+  assert.deepEqual(JSON.parse(seen.text), JSON.parse((await ask(kid, 'GET', '/api/me')).text))
+  for (const path of ['/api/chores', '/api/bank', '/api/ledger', '/api/questions', '/api/portfolio'])
+    assert.equal((await as(kidId, 'GET', path)).status, 200, path)
+  // No change, no parent's page and nothing private, whoever is named.
+  for (const [method, path, body] of [
+    ['POST', '/api/chores/done', { choreId: 1 }],
+    ['POST', '/api/logout', {}],
+    ['PUT', '/api/account/avatar', { avatar: '' }],
+    ['GET', '/api/account'],
+    ['GET', '/api/admin'],
+    ['GET', '/api/stream'],
+  ] as const)
+    assert.equal((await as(kidId, method, path, mom, body)).status, 403, path)
+  assert.equal((await as(momId, 'GET', '/api/me')).status, 404) // parents do not look at each other
+  assert.equal((await as(99_999, 'GET', '/api/me')).status, 404)
+  assert.equal((await as('1 or 1=1', 'GET', '/api/me')).status, 404)
+  assert.equal((await as(momId, 'GET', '/api/me', kid)).status, 403) // nor does a kid look at anyone
+  assert.equal((await ask(kid, 'GET', `/api/admin/kids/${kidId}`)).status, 403)
+  assert.equal((await ask(mom, 'GET', `/api/admin/kids/${kidId}/ledger`)).status, 200)
+  assert.equal((await ask(mom, 'GET', `/api/admin/kids/${momId}/ledger`)).status, 404)
 })
 test('the users page lists parents, and says nothing about kids', async () => {
   const { text } = await ask(boss, 'GET', '/api/platform/users')
@@ -267,12 +295,17 @@ test('a trial ends on its date, which pauses the family until it gets more time'
   assert.equal((await row('jones-home')).trial_ends_at, ends) // leaving it out keeps it
 
   await platform.query(`update families set trial_ends_at=now()-interval '1 second' where id=$1`, [jones])
-  assert.deepEqual((await me(mom)).paused, { status: 'ended', note: '' })
+  const contact = (email: string) => ask(boss, 'PUT', '/api/platform/contact', { email })
+  assert.equal((await contact('nope')).status, 400)
+  assert.equal((await contact('Hello@example.com')).status, 200)
+  assert.deepEqual((await me(mom)).paused, { status: 'ended', note: '', contact: 'hello@example.com' })
   assert.deepEqual((await me(kid)).paused, {})
   assert.equal((await ask(mom, 'GET', '/api/chores')).status, 403)
   assert.equal(await working(), false)
   assert.equal((await set('active')).status, 200) // an active family has no trial to end
   assert.deepEqual([(await ask(mom, 'GET', '/api/chores')).status, (await me(mom)).trialEnds], [200, null])
+  assert.deepEqual((await me(mom)).license, { status: 'active', contact: 'hello@example.com' })
+  assert.equal((await me(kid)).license, null)
   assert.equal((await set('trial', soon(30))).status, 200)
   assert.equal((await ask(mom, 'GET', '/api/chores')).status, 200)
   assert.equal((await set('trial', null)).status, 200)
@@ -356,8 +389,14 @@ test('parents can start a family only while sign-ups are open', async () => {
   assert.equal(dad.status, 200)
   assert.match((await ask(dad.cookie, 'GET', '/api/me')).text, /"role":"admin"/)
   assert.equal((await start({ name: 'Thief' })).status, 409)
+  const taken = await start({ name: 'Second Dad', email: 'second@example.com' })
+  assert.equal(taken.status, 409)
+  const { free } = JSON.parse(taken.text)
+  assert.equal(free.length, 3)
+  for (const name of free) assert.match(name, /^new-home-\d{3}$/)
   const f = await row('new-home')
   assert.deepEqual([f.started, f.status, f.email], [true, 'trial', 'parent@example.com'])
+  assert.equal(Math.round((Date.parse(f.trial_ends_at) - Date.now()) / 86_400_000), 60)
   // The email address is what a parent logs in with, however it is typed, and it belongs to one parent only.
   const enter = (name: string, password = PASS, family = '') =>
     ask('', 'POST', '/api/login', { family, name, password })

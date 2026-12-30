@@ -25,11 +25,11 @@ export function HousePeople({ me, data, reload }: { me: any; data: any; reload: 
                 <span>
                   {p.name}
                   <small>
-                    {p.role === 'admin' ? 'Admin' : 'Member'}, {off ? amt(p.minutes, true) : usd(p.wallet)}{' '}
-                    available
+                    {p.role === 'admin' ? 'Admin' : 'Member'}
+                    {(p.plays || !off) && `, ${off ? amt(p.minutes, true) : usd(p.wallet)} available`}
                   </small>
                   <span className="actions">
-                    {off && (
+                    {off && p.plays && (
                       <button
                         className="link"
                         aria-label={`Change the minutes of ${p.name}`}
@@ -116,7 +116,15 @@ export function HousePeople({ me, data, reload }: { me: any; data: any; reload: 
 }
 
 /** For a birthday, or a mistake to put right. The person sees the change and the reason in their ledger. */
-function Minutes({ person, close, done }: { person: any; close: () => void; done: () => Promise<void> }) {
+export function Minutes({
+  person,
+  close,
+  done,
+}: {
+  person: any
+  close: () => void
+  done: () => Promise<void>
+}) {
   const action = useAction()
   const [way, setWay] = useState<'add' | 'take'>('add')
   return (

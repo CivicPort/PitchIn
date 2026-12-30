@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, savedFamily, useAction } from './lib.ts'
 import { Err, Field, Seg } from './parts.tsx'
 import { Forgot } from './reset.tsx'
@@ -22,6 +22,8 @@ export function SignIn({ done }: { done: () => void }) {
   const [saved, setSaved] = useState(savedFamily)
   const [who, setWho] = useState<'' | 'kid' | 'parent'>('') // asked when joining, as only parents give an email
   const [ask, setAsk] = useState(false) // for the family name, which is mostly worked out from the person's name
+  const [free, setFree] = useState<string[]>([]) // names nobody has, when the one they typed is taken
+  const familyField = useRef<HTMLInputElement>(null)
   const action = useAction()
   const look = () =>
     api('/name')
@@ -41,11 +43,13 @@ export function SignIn({ done }: { done: () => void }) {
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const form = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>
+    setFree([])
     void action.run(async () => {
       let made: { family?: string }
       try {
         made = await api(starting ? '/families' : creating ? '/register' : '/login', form)
-      } catch (error) {
+      } catch (error: any) {
+        if (starting) setFree(error.data?.free ?? [])
         if (!form.name.includes('@')) setAsk(true) // an email address is in one family only
         await look() // someone else may have set it up first
         throw error
@@ -97,6 +101,7 @@ export function SignIn({ done }: { done: () => void }) {
                 }
               >
                 <input
+                  ref={familyField}
                   name="family"
                   required={creating}
                   maxLength={40}
@@ -106,6 +111,25 @@ export function SignIn({ done }: { done: () => void }) {
                   spellCheck={false}
                 />
               </Field>
+            )}
+            {starting && free.length > 0 && (
+              <div className="ideas" role="group" aria-label="Family names that are free">
+                <small>These are free:</small>
+                {free.map(name => (
+                  <button
+                    type="button"
+                    key={name}
+                    className="pick"
+                    onClick={() => {
+                      familyField.current!.value = name
+                      setFree([])
+                      action.setError('')
+                    }}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
             )}
             {join && !setup && (
               <Field label={parent ? 'Family code, invite code or setup code' : 'Family code or invite code'}>

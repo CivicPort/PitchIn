@@ -48,7 +48,7 @@ export const buyBond = (user: number, months: BondMonths, minutes: number) =>
 export async function payBond(db: Db, id: number, status: 'paid' | 'early' | 'returned', amount: number) {
   const bond = await one(
     db,
-    `update bonds set status=$2, paid=$3 where id=$1 and status='open' returning user_id`,
+    `update bonds set status=$2, paid=$3, closed_at=clock_timestamp() where id=$1 and status='open' returning user_id`,
     [id, status, amount],
   )
   if (bond) await issue(db, 'bond_out', bond.user_id, amount, true)

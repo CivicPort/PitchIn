@@ -294,6 +294,9 @@ main {
   padding-top: 28px;
   padding-bottom: 40px;
 }
+main > :first-child {
+  margin-top: 0;
+}
 footer {
   padding-bottom: 40px;
   font-size: 14px;
@@ -303,7 +306,7 @@ h1 {
   font-size: 34px;
   font-weight: 800;
   line-height: 1.15;
-  margin: 0 0 8px;
+  margin: 0 0 16px;
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
@@ -418,8 +421,20 @@ h2 {
   align-items: start;
   margin-top: 20px;
 }
+/* Cards next to each other end at the same height, and one left over takes the whole row, so there are no holes. */
 .cols.even {
   grid-template-columns: 1fr 1fr;
+  align-items: stretch;
+}
+.cols.even > * {
+  align-content: start;
+  margin: 0;
+}
+.cols.even > .side {
+  align-self: start;
+}
+.cols.even > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 .side {
   display: grid;
@@ -1460,8 +1475,10 @@ progress::-moz-progress-bar {
 .stack i:first-child {
   border-radius: 4px 4px 0 0;
 }
+
 .parts {
   gap: 0;
+  max-width: none;
 }
 .part {
   display: grid;
@@ -1933,6 +1950,9 @@ blockquote {
   background: #fdeae5;
   border-radius: 12px;
 }
+main > .late {
+  margin: 0 0 20px;
+}
 .next h2 small {
   display: block;
   font-size: 0.875rem;
@@ -2039,4 +2059,142 @@ blockquote {
 }
 .long {
   overflow-wrap: anywhere;
+}
+
+/* What parents see of their kids */
+.kids {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 20px;
+}
+.kid {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  padding: 20px;
+  color: inherit;
+  text-decoration: none;
+}
+.kid:hover {
+  box-shadow: 0 0 0 3px var(--line);
+}
+.kid p {
+  margin: 0;
+}
+.who-is {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 20px;
+}
+.figure {
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.spark {
+  width: 100%;
+  margin: 6px 0;
+}
+.parted {
+  display: grid;
+  gap: 12px;
+}
+.parted dl {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+  margin: 0;
+}
+.parted dl div {
+  display: flex;
+  justify-content: space-between;
+}
+.split {
+  display: flex;
+  gap: 2px;
+  height: 16px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--bg);
+}
+.split:has(i) {
+  background: none;
+}
+.split i {
+  flex-basis: 3px;
+  border-radius: 4px;
+}
+.legend {
+  display: flex;
+  gap: 18px;
+  margin-bottom: 8px;
+}
+.looking {
+  position: sticky;
+  top: 8px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin: 0 0 20px;
+  padding: 12px 16px;
+  color: #fff;
+  background: var(--ink);
+  border-radius: 14px;
+}
+.looking .b {
+  flex: none;
+}
+.handout {
+  display: grid;
+  gap: 20px;
+}
+.handout .b {
+  justify-self: start;
+}
+.ideas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The color someone picked for their minutes. Every one is light enough for dark text. */
+.hero.teal {
+  background: #8fe0d6;
+}
+.hero.blue {
+  background: #a9cffb;
+}
+.hero.purple {
+  background: #d2c2fb;
+}
+.hero.pink {
+  background: #ffbdd6;
+}
+.hero.green {
+  background: #b9e38c;
+}
+.hero.orange {
+  background: #ffb980;
+}
+.colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.colors button {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1;
+  border: 3px solid transparent;
+  border-radius: 14px;
+}
+.colors [aria-pressed='true'] {
+  border-color: var(--ink);
 }

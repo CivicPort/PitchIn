@@ -13,7 +13,8 @@ export function HouseBadges({
   given: any[]
   reload: () => Promise<void>
 }) {
-  const { data: people } = useData<any[]>('/people')
+  const { data: everyone } = useData<any[]>('/people')
+  const people = everyone?.filter(p => p.plays)
   const action = useAction()
   const giving = useAction()
   const [name, setName] = useState('')

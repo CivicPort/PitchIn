@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { amt, api, stateName, useAction, useData, when } from './lib.ts'
 import { Err, headline, isDone, Jar } from './parts.tsx'
 
-export function Markets({ me }: { me: any }) {
+export function Markets({ me, title }: { me: any; title?: string }) {
   const [search, setSearch] = useState('')
   const [text, setText] = useState('')
   const [filter, setFilter] = useState('all')
@@ -71,12 +71,14 @@ export function Markets({ me }: { me: any }) {
     <>
       <div className="top">
         <h1>
-          Hi {me.name},{' '}
-          {!me.settings.betting
-            ? 'betting is over'
-            : me.settings.selfOnly
-              ? 'what will you do?'
-              : "what's your call?"}
+          {title ?? `Hi ${me.name}, `}
+          {title
+            ? ''
+            : !me.settings.betting
+              ? 'betting is over'
+              : me.settings.selfOnly
+                ? 'what will you do?'
+                : "what's your call?"}
         </h1>
         {me.settings.betting ? (
           <a className="b" href="#/new">
