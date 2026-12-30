@@ -55,7 +55,18 @@ export function HouseBank({ me, done }: { me: any; done: () => Promise<void> }) 
         warning="Turn rising prices off? Rewards go back to the prices you set."
         done={saved}
       >
-        {data?.prices?.on && <InflationRate data={data} bank={bank} done={saved} />}
+        {data?.prices?.on && (
+          <>
+            <InflationRate data={data} bank={bank} done={saved} />
+            <Part
+              label="Prices vary"
+              path="/admin/prices-vary"
+              on={data.prices.vary}
+              hint="The change is different each month, around the percent you set. About one month in ten, prices dip a little, but never below the prices you set."
+              done={saved}
+            />
+          </>
+        )}
       </Part>
       <Part
         label="Borrowing"
@@ -80,7 +91,7 @@ export function HouseBank({ me, done }: { me: any; done: () => Promise<void> }) 
               label="Collateral (advanced)"
               path="/admin/loan-collateral"
               on={data.borrowing.collateral}
-              hint="For older kids. Instead of putting minutes in first, they can promise savings, a bond or fund shares. Those stay locked, and pay the loan if it is late."
+              hint="For older kids. Instead of putting minutes in first, they can promise savings, bonds and fund shares. Those stay locked, and pay the loan if it is late."
               warning="Turn collateral off? It is for new loans only. What is promised now stays promised."
               done={saved}
             >
@@ -94,7 +105,7 @@ export function HouseBank({ me, done }: { me: any; done: () => Promise<void> }) 
   )
 }
 
-/** Made up works with no internet. Real looks the market up online with the family's own key. */
+/** Made up works with no internet. Real looks the market up online, with the family's own key or one all families share. */
 function FundSource({ fund, done }: { fund: any; done: () => Promise<void> }) {
   const action = useAction()
   const [real, setReal] = useState<boolean>(fund.real)
@@ -116,13 +127,29 @@ function FundSource({ fund, done }: { fund: any; done: () => Promise<void> }) {
           ['real', 'Real market (online)'],
         ]}
         onChange={to => {
-          if (to === 'real') return setReal(true)
+          if (to === 'real') {
+            if (fund.shared && fund.ready && !fund.real)
+              return void save({ real: true }).then(() => setReal(true))
+            return setReal(true)
+          }
           if (!fund.real) return setReal(false)
-          if (confirm('Go back to made-up prices? The saved key is deleted.'))
+          if (confirm(`Go back to made-up prices?${fund.shared ? '' : ' The saved key is deleted.'}`))
             void save({ real: false }).then(() => setReal(false))
         }}
       />
-      {real ? (
+      {real && fund.shared ? (
+        <>
+          <p className="mute">
+            Follows the S&amp;P 500 through a fund called SPY. The market fund moves the same, the steady one
+            half as much, and the wild one three times as much.
+          </p>
+          <p role="status">
+            {!fund.real && !fund.ready
+              ? 'This is not available yet. Whoever runs Pitch In has to set it up first.'
+              : fund.trouble || (fund.lookedAt ? 'Working.' : 'Checking it now.')}
+          </p>
+        </>
+      ) : real ? (
         <form
           noValidate
           onSubmit={e => {
@@ -181,7 +208,8 @@ function Part({
   path: string
   on: boolean
   hint: string
-  warning: string
+  /** Asked before turning it off, when that takes something away. */
+  warning?: string
   done: () => Promise<void>
   children?: ReactNode
 }) {
@@ -194,7 +222,7 @@ function Part({
         hint={hint}
         disabled={action.busy}
         onChange={to => {
-          if (to || confirm(warning))
+          if (to || !warning || confirm(warning))
             void action.run(async () => {
               await api(path, { on: to }, 'PUT')
               await done()
@@ -259,17 +287,19 @@ function InflationRate({ data, bank, done }: { data: any; bank: boolean; done: (
     >
       <div className="rates">
         <Rate
-          label="Price rise each month"
+          label={data.prices.vary ? 'Usual price rise each month' : 'Price rise each month'}
           value={typed}
           onChange={setTyped}
           note={
             rate === null
               ? 'Enter a whole number'
-              : `A 100 minute reward costs ${Math.round(100 * (1 + rate / 100) ** 6)} after 6 months`
+              : `A 100 minute reward costs ${data.prices.vary ? 'about ' : ''}${Math.round(100 * (1 + rate / 100) ** 6)} after 6 months`
           }
         />
       </div>
-      <p className="mute">Prices next go up on {day(data.prices.next)}.</p>
+      <p className="mute">
+        Prices next {data.prices.vary ? 'change' : 'go up'} on {day(data.prices.next)}.
+      </p>
       {bank && rate !== null && (
         <p>
           Savings grow {savings}% a month, so they{' '}
@@ -337,13 +367,14 @@ function Cover({ terms, done }: { terms: any; done: () => Promise<void> }) {
 }
 
 function LoanTerms({ terms, done }: { terms: any; done: () => Promise<void> }) {
-  const now = [terms.down, terms.interest, terms.most, terms.weeks, terms.late].map(String)
+  const now = [terms.down, terms.interest, terms.most, terms.weeks, terms.late, terms.wait].map(String)
   const saved = now.join()
   const [typed, setTyped] = useState(now)
   useEffect(() => setTyped(saved.split(',')), [saved])
   const [down, interest, most] = [whole(typed[0], 90), whole(typed[1], 25), whole(typed[2], 600)]
   const weeks = whole(typed[3], 12)
   const late = typed[4].trim() === '0' ? 0 : whole(typed[4], 60)
+  const wait = typed[5].trim() === '0' ? 0 : whole(typed[5], 52)
   const type = (i: number) => (value: string) => setTyped(typed.map((old, at) => (at === i ? value : old)))
   const wrong = 'Enter a whole number'
   return (
@@ -356,7 +387,8 @@ function LoanTerms({ terms, done }: { terms: any; done: () => Promise<void> }) {
         if (most === null || most < 5) throw new Error('The most to borrow must be from 5 to 600 minutes.')
         if (weeks === null) throw new Error('The time to pay back must be from 1 to 12 weeks.')
         if (late === null) throw new Error('The late fee must be from 0 to 60 minutes.')
-        await api('/admin/loan-terms', { down, interest, most, weeks, late }, 'PUT')
+        if (wait === null) throw new Error('The wait must be from 0 to 52 weeks.')
+        await api('/admin/loan-terms', { down, interest, most, weeks, late, wait }, 'PUT')
         await done()
       }}
     >
@@ -388,11 +420,18 @@ function LoanTerms({ terms, done }: { terms: any; done: () => Promise<void> }) {
           onChange={type(4)}
           note={late === 0 ? 'No late fee' : 'Added once, when overdue'}
         />
+        <Rate
+          label="Wait after a late loan"
+          unit=" weeks"
+          value={typed[5]}
+          onChange={type(5)}
+          note={wait === 0 ? 'They can borrow again at once' : 'No new loans, once it is over'}
+        />
       </div>
       <p className="mute">
         While a loan is overdue, all chore minutes go to it and that person cannot get rewards or bet. You can
-        always forgive a loan. Changes are for new loans. Nobody can bet or save borrowed minutes, because
-        they go straight to the reward.
+        always forgive a loan. Changes are for new loans, but the wait changes for everyone at once. Nobody
+        can bet or save borrowed minutes, because they go straight to the reward.
       </p>
     </RateForm>
   )

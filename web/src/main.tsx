@@ -9,9 +9,12 @@ import { Ledger } from './ledger.tsx'
 import { Limits } from './limits.tsx'
 import { MarketPage } from './market.tsx'
 import { Markets } from './markets.tsx'
+import { Menu } from './menu.tsx'
 import { NewMarket } from './new-market.tsx'
 import { Err } from './parts.tsx'
 import { Paused, TrialNotice } from './paused.tsx'
+import { Account } from './account.tsx'
+import { Avatar } from './avatar.tsx'
 import { NewPassword } from './reset.tsx'
 import { Results } from './results.tsx'
 import { SignIn } from './signin.tsx'
@@ -121,7 +124,7 @@ function App() {
           <a className="logo" href="#/">
             Pitch In
           </a>
-          <nav>
+          <Menu count={home ? me.todo : 0} logOut={logOut} settings="/me">
             {tabs.map(([h, t]) => (
               <a
                 key={h}
@@ -139,7 +142,7 @@ function App() {
                 )}
               </a>
             ))}
-          </nav>
+          </Menu>
           <div className="bal">
             {me.settings.chores ? (
               <>
@@ -174,6 +177,14 @@ function App() {
               </>
             )}
           </div>
+          <a
+            className="who"
+            href="#/me"
+            aria-label={`Your settings, ${me.name}`}
+            aria-current={page === '/me' ? 'page' : undefined}
+          >
+            <Avatar person={me} />
+          </a>
         </div>
       </header>
       <main>
@@ -192,6 +203,8 @@ function App() {
           <Limits me={me} refreshMe={refreshMe} />
         ) : page.startsWith('/admin') && me.role === 'admin' ? (
           <House me={me} tab={page.split('/')[2] ?? ''} refreshMe={refreshMe} />
+        ) : page === '/me' ? (
+          <Account me={me} refreshMe={refreshMe} />
         ) : page === '/new' ? (
           <NewMarket me={me} />
         ) : page === '/' ? (
@@ -200,12 +213,7 @@ function App() {
           <Markets me={me} />
         )}
       </main>
-      <footer>
-        Signed in as {me.name}.{' '}
-        <button className="link" onClick={logOut}>
-          Log out
-        </button>
-      </footer>
+      <footer>Signed in as {me.name}.</footer>
     </>
   )
 }

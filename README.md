@@ -12,6 +12,10 @@ decides which parts are on. It never holds or moves real money, and it runs on y
 | --- | --- |
 | ![Bonds, showing what 10 minutes grow to after a month](docs/screenshots/bonds.png) | ![Three funds with small, medium and big ups and downs](docs/screenshots/funds.webp) |
 
+**Borrowing for a reward**, with a fund as collateral and what it costs to pay back:
+
+<img src="docs/screenshots/borrowing.webp" width="620" alt="Borrowing 19 minutes for a reward, with part of a fund locked as collateral, the interest after 2 and 4 weeks, and what happens if it is late">
+
 There is also a cash mode, a prediction market where people trade Yes and No shares with each other. Winning shares
 pay $1.00 and the house keeps a small fee on trades. That cash is not real either.
 
@@ -77,13 +81,15 @@ An admin can turn on the **Bank** in **House**, under **Bank**. It then has its 
 These numbers are for made-up prices, which the app draws at random when they are due. Prices can come from two places, chosen in **House**:
 
 - **Made up (offline)** is the default. Nothing goes online.
-- **Real market (online)** follows SPY, a fund that tracks the S&P 500. Each day Market moves by the same percentage, Steady by half of it and Wild by three times it. It needs your own free key from [Alpha Vantage](https://www.alphavantage.co/support/#api-key), whose [terms](https://www.alphavantage.co/terms_of_service/) allow personal, non-commercial use. Selling a product with this in it needs their written permission. The app looks every 4 hours and sends only the key and the name SPY. The key is kept in the database, so backups contain it. With no internet or on a holiday, prices stay where they were.
+- **Real market (online)** follows SPY, a fund that tracks the S&P 500. Each day Market moves by the same percentage, Steady by half of it and Wild by three times it. It needs a free key from [Alpha Vantage](https://www.alphavantage.co/support/#api-key), whose [terms](https://www.alphavantage.co/terms_of_service/) allow personal, non-commercial use. Selling a product with this in it needs their written permission. The app looks every 4 hours and sends only the key and the name SPY. The key is kept in the database, so backups contain it. With no internet or on a holiday, prices stay where they were. When one copy holds many families, the super admin sets one key under **Settings** at `/platform`, and all families share its lookups.
 
 Minutes in the funds are always pretend. Turning any of these off gives everyone back what theirs is worth at that moment, and turning the Bank off ends all three.
 
 Anyone can also **ask for a raise** on the **Chores** page. They pick a chore, say what it should pay and give a reason, and an admin answers in **House**. A yes changes what that chore pays everyone.
 
-**Rising prices** is one more switch there, to teach inflation. While it is on, every reward costs a little more each month (3% unless changed), starting a month after it is turned on. The **Bank** page then compares what minutes grow to with what a reward will cost, so people can see when saving falls behind. Turning it off puts rewards back at the prices you set.
+A parent can also **change someone's minutes** in **House**, under **People**: add some for a birthday, or take some away to put a mistake right. They have to say why, and the person sees the reason in their ledger.
+
+**Rising prices** is one more switch there, to teach inflation. While it is on, every reward costs a little more each month (3% unless changed), starting a month after it is turned on. The **Bank** page then compares what minutes grow to with what a reward will cost, so people can see when saving falls behind. With **Prices vary** on, the change is different each month, around the percent you set, and about one month in ten prices dip a little. The Bank page lists what they did, so people can see that slower inflation still means higher prices. Turning rising prices off puts rewards back at the prices you set.
 
 **Borrowing** is a switch there too, and starts off. Anyone can ask for a loan for a reward. Someone who has enough can borrow too and keep their own minutes invested, and sees the loan next to what each fund did last week:
 
@@ -91,13 +97,13 @@ Anyone can also **ask for a raise** on the **Chores** page. They pick a chore, s
 - An admin approves each loan. Nothing is taken before that. A yes takes the down payment and hands over the reward.
 - Interest (10% a week unless changed) is added each week to what is still owed. Like a real loan, it goes on until the loan is paid. A switch, off at first, stops it at half of what was borrowed.
 - Half of every chore pays the loan back, and people can pay early.
-- It has a due date (4 weeks unless changed). After it, a late fee (5 minutes unless changed, 0 for none) is added once. While a loan is overdue, all chore minutes go to it, and that person cannot get rewards or bet.
-- Collateral is an advanced switch, off at first. Instead of a down payment, someone can promise savings or a whole bond (1 × the loan unless changed) or fund shares (1.5 × unless changed, because prices fall). An admin can set both from 1 to 3. What is promised stays locked and keeps growing. A promised bond that ends first moves what the loan needs into savings, still locked. If the loan is late, the promise pays as much as it can, and the rest is still owed.
+- It has a due date (4 weeks unless changed). After it, a late fee (5 minutes unless changed, 0 for none) is added once. While a loan is overdue, all chore minutes go to it, and that person cannot get rewards or bet. Once a late loan is over, they wait before they can borrow again (2 weeks unless changed, 0 for no wait).
+- Collateral is an advanced switch, off at first. Instead of a down payment, someone can promise any mix of savings and whole bonds (1.05 × the loan unless changed, to help with the late fee) and fund shares (1.5 × unless changed, because prices fall). An admin can set both from 1 to 3. What is promised stays locked and keeps growing. A promised bond that ends first moves what the loan needs into savings, still locked. If the loan is late, what they promised pays as much as it can, bonds last, and the rest is still owed.
 - An admin can take minutes off a loan, or forgive all of it. One loan at a time, up to 60 minutes unless changed. Borrowed minutes never reach the wallet, so nobody can bet or save them.
 
 ## Many families in one copy
 
-This is off by default, and the home version does not need it. Turned on with `FAMILIES=many make up`, one copy holds many families. Each has its own tables, and people also type their family's name when they log in. The super admin manages them at `/platform`, which shows each family's name, email, sign-up date, status and number of people, and the parents' names. It never shows kids' names or what is inside. A trial can have a last day, after which the family is paused with its data kept. To make a super admin, or to reset their password, run the last command below and use the code on that page within an hour. Commands for the server:
+This is off by default, and the home version does not need it. Turned on with `FAMILIES=many make up`, one copy holds many families. Each has its own tables. Parents sign up and log in with an email address, and kids only ever have a name. People type their family's name once, when they join. The super admin manages them at `/platform`, which shows each family's name, email, sign-up date and license, and the parents' names and email addresses. It never shows kids, how many people a family has, or what is inside. A trial can have a last day, after which the family is paused with its data kept. To make a super admin, or to reset their password, run the last command below and use the code on that page within an hour. Commands for the server:
 
 ```sh
 node src/families.ts add smith-home   # prints a setup code for the family's first admin
@@ -111,7 +117,7 @@ The setting stays on for later `make up` runs. With only one family, `FAMILIES= 
 ## Forgotten passwords
 
 - **Kids:** a parent opens **House**, then **People**, and taps **New password** next to the kid's name.
-- **Parents, with many families in one copy:** they tap **Forgot your password?** and get a link at their family's email address, which is set in **House**, **Settings**. For this, copy `mail.env.example` to `mail.env`, fill in what your email provider gives you, and run `make up`. Then send yourself a test from `/platform`, **Settings**. `mail.env` holds a password and stays out of git.
+- **Parents, with many families in one copy:** they tap **Forgot your password?** and get a link at their own email address, which is in **Your settings**. A parent who has not added one gets it at the family's address. For this, copy `mail.env.example` to `mail.env`, fill in what your email provider gives you, and run `make up`. Then send yourself a test from `/platform`, **Settings**. `mail.env` holds a password and stays out of git.
 - **Anyone, from the server:** this prints a link. Leave the family out at home.
 
 ```sh
@@ -153,6 +159,8 @@ The simple version runs one copy of the app, so updates cause a short pause. `ma
 devices on your network open it, and `WIFI=no` closes it again. Its passwords are in `simple.env`, so keep that file.
 Both use port 8090. To run both on one computer, start the simple one the first time with `WEB_PORT=8092 make simple-up`.
 
+To let other families in over the internet, see [docs/HOSTING.md](docs/HOSTING.md): one server such as a DigitalOcean Droplet to start, and AWS later.
+
 ## Everyday commands
 
 | Command | What it does |
@@ -164,6 +172,8 @@ Both use port 8090. To run both on one computer, start the simple one the first 
 | `make restore FILE=backups/x.dump` | Replace the data with a backup (backs up first) |
 | `make destroy` | Delete the cluster and its data (backs up first) |
 | `make test` | Type check, and ledger and trading tests on a throwaway database |
+| `make deploy` | Send the code to your server on the internet and update it |
+| `make test-server` | Test the setup for a server on the internet, on this computer |
 | `make e2e`, `make load`, `make test-backup` | Test a temporary copy in the cluster, never your data |
 
 Backups hold everyone's names, balances and password hashes. Keep them private.
@@ -222,6 +232,8 @@ flowchart TB
 | `src/config.ts` | Limits and fee rates |
 | `chart/`, `kind.yaml` | Kubernetes setup |
 | `compose.yaml`, `scripts/simple.sh` | The simple version |
+| `deploy/server/` | One server on the internet: HTTPS and daily backups |
+| `deploy/aws/` | AWS: ECS, RDS, S3 and CloudFront |
 | `web/src/` | The web app, one file per page. `main.tsx` picks the page and `parts.tsx` holds shared pieces |
 
 Run `make format` after editing to keep the layout consistent.

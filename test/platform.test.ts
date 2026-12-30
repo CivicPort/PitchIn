@@ -75,6 +75,11 @@ let boss = '' // the super admin's cookie
 let mom = '' // a family admin's
 let kid = ''
 let jones = 0
+/** Looked up in the family's own tables, since the platform does not say. */
+const peopleIn = async (name: string) => {
+  const f = await one(platform, 'select schema_name from families where name=$1', [name])
+  return (await one(platform, `select count(*)::int n from "${f.schema_name}".users where not is_bot`)).n
+}
 const view = async () => JSON.parse((await ask(boss, 'GET', '/api/platform')).text)
 const row = async (name: string) => (await view()).families.find((f: any) => f.name === name)
 
@@ -182,11 +187,11 @@ test('an oddly spelled address still needs an account', async () => {
   const noHeader = await fetch(BASE + '/%61pi/logout', { method: 'POST', headers: { cookie: mom } })
   assert.equal(noHeader.status, 403) // nor can another site act for someone
 })
-test('it shows how many people a family has, but nothing about them', async () => {
+test('it shows a family and its license, but not who is in it or how many', async () => {
   const { text } = await ask(boss, 'GET', '/api/platform')
   assert.ok(!text.includes(PRIVATE))
   const f = await row('jones-home')
-  assert.deepEqual([f.people, f.status, f.email], [2, 'trial', null])
+  assert.deepEqual([f.started, f.status, f.email], [true, 'trial', null])
   assert.deepEqual(Object.keys(f).sort(), [
     'created_at',
     'deleted_at',
@@ -196,7 +201,7 @@ test('it shows how many people a family has, but nothing about them', async () =
     'id',
     'name',
     'note',
-    'people',
+    'started',
     'status',
     'trial_ends_at',
   ])
@@ -217,23 +222,23 @@ test('a paused family keeps its data, parents see why, and it can come back', as
   assert.equal((await ask(mom, 'GET', '/api/chores')).status, 200) // a late payment alone stops nothing
   assert.equal((await set('nonsense')).status, 400)
   assert.equal((await set('active')).status, 200)
-  assert.equal((await row('jones-home')).people, 2)
+  assert.equal(await peopleIn('jones-home'), 2)
   assert.ok(!(await one(platform, `select 1 from log where what like '%card%'`)))
 })
-test('the users page lists parents, and only counts kids', async () => {
+test('the users page lists parents, and says nothing about kids', async () => {
   const { text } = await ask(boss, 'GET', '/api/platform/users')
-  assert.ok(!text.includes(`${PRIVATE} Kid`))
-  const { users, kids } = JSON.parse(text)
+  assert.ok(!/kid/i.test(text))
+  const { users } = JSON.parse(text)
   const parent = users.find((u: any) => u.name === `${PRIVATE} Mom`)
-  assert.deepEqual([parent.family, parent.kids, kids], ['jones-home', 1, 1])
+  assert.equal(parent.family, 'jones-home')
   assert.ok(parent.devices >= 1)
   assert.deepEqual(Object.keys(parent).sort(), [
     'created_at',
     'devices',
+    'email',
     'family',
     'family_id',
     'id',
-    'kids',
     'name',
   ])
   const signOut = (user: number) =>
@@ -313,7 +318,7 @@ test('deleting needs the name typed, can be undone, and erases for good after 30
     0,
   )
   assert.equal((await act('restore')).status, 404)
-  assert.equal((await row('jones-home')).people, 2)
+  assert.equal(await peopleIn('jones-home'), 2)
   await migrate() // and the app still starts
 
   const home = (await familyByName('home'))!
@@ -352,7 +357,38 @@ test('parents can start a family only while sign-ups are open', async () => {
   assert.match((await ask(dad.cookie, 'GET', '/api/me')).text, /"role":"admin"/)
   assert.equal((await start({ name: 'Thief' })).status, 409)
   const f = await row('new-home')
-  assert.deepEqual([f.people, f.status, f.email], [1, 'trial', 'parent@example.com'])
+  assert.deepEqual([f.started, f.status, f.email], [true, 'trial', 'parent@example.com'])
+  // The email address is what a parent logs in with, however it is typed, and it belongs to one parent only.
+  const enter = (name: string, password = PASS, family = '') =>
+    ask('', 'POST', '/api/login', { family, name, password })
+  const entered = await enter(' Parent@Example.com ', PASS, 'jones-home')
+  assert.deepEqual([entered.status, JSON.parse(entered.text).family], [200, 'new-home'])
+  const no = [await enter('parent@example.com', 'wrong password'), await enter('nobody@example.com')]
+  assert.deepEqual([no[0].status, no[0].text], [no[1].status, no[1].text])
+  assert.equal(no[0].status, 401)
+  assert.equal((await start({ family: 'second-home', email: 'PARENT@example.com' })).status, 409)
+  assert.equal(await row('second-home'), undefined)
+
+  // A second parent joins with the family code and their own address. Until they are made an admin they get nothing more.
+  const { code } = JSON.parse((await ask(dad.cookie, 'PUT', '/api/admin/family-code', { on: true })).text)
+  const join = (name: string, email: string, typed = code) =>
+    ask('', 'POST', '/api/register', { family: 'new-home', code: typed, name, email, password: PASS })
+  assert.equal((await join('Mum', 'parent@example.com')).status, 409)
+  assert.doesNotMatch((await join('Mum', 'parent@example.com', 'wrong')).text, /already uses/)
+  assert.equal(await peopleIn('new-home'), 1) // a taken address leaves nobody behind
+  assert.equal((await join('Mum', 'mum@example.com')).status, 200)
+  const mum = await enter('mum@example.com')
+  assert.match((await ask(mum.cookie, 'GET', '/api/me')).text, /"role":"member"/)
+  assert.equal((await row('new-home')).email, 'parent@example.com')
+  const own = await ask(mum.cookie, 'PUT', '/api/account/email', { email: 'x@example.com', password: PASS })
+  assert.equal(own.status, 403)
+  assert.equal((await join('Sam', '')).status, 200) // a kid gives none
+  assert.ok(!(await ask(boss, 'GET', '/api/platform/users')).text.includes('mum@'))
+  mails.length = 0
+  await forgot('', 'MUM@example.com')
+  await until('the email', async () => mails.length === 1)
+  assert.equal(mails[0].to, 'mum@example.com')
+  mails.length = 0
   await ask(boss, 'PUT', '/api/platform/signups', { on: false })
   assert.equal((await start({ family: 'another' })).status, 404)
 })
@@ -364,15 +400,15 @@ const lastCode = () => /pitchin\.test\/#\/reset\/jones-home\/([\w-]+)/.exec(mail
 const MOM = `${PRIVATE} Mom`
 test('a parent gets a link by email, which works once and signs every device out', async () => {
   const own = (email: string, password = PASS, who = mom) =>
-    ask(who, 'PUT', '/api/admin/email', { email, password })
+    ask(who, 'PUT', '/api/account/email', { email, password })
   await forgot('jones-home', MOM) // no address yet
   assert.equal((await own('mom@example.com', 'not my password')).status, 403)
   assert.equal((await own('mom@example.com', PASS, kid)).status, 403)
   assert.equal((await own('nope')).status, 400)
   assert.equal((await own('mom@example.com, thief@example.com')).status, 400)
   assert.equal((await own('mom@example.com')).status, 200)
-  assert.match((await ask(mom, 'GET', '/api/admin/email')).text, /mom@example.com/)
-  assert.equal((await ask(kid, 'GET', '/api/admin/email')).status, 403)
+  assert.match((await ask(mom, 'GET', '/api/account')).text, /mom@example.com/)
+  assert.ok(!(await ask(kid, 'GET', '/api/account')).text.includes('mom@'))
 
   // The answer is the same whoever is asked about, and only a parent gets an email.
   const answers = [
@@ -459,6 +495,91 @@ test('a parent gives a kid a new password, but not another parent', async () => 
   })
   assert.equal(again.status, 200)
 })
+test('a parent changes minutes and says why, and the kid sees it', async () => {
+  const me = async () => JSON.parse((await ask(kid2, 'GET', '/api/me')).text)
+  const kid2 = (
+    await ask('', 'POST', '/api/login', {
+      family: 'jones-home',
+      name: `${PRIVATE} Kid`,
+      password: 'kid new password',
+    })
+  ).cookie
+  const { id, minutes: before } = await me()
+  const change = (who: string, minutes: number, reason: string, to = id) =>
+    ask(who, 'POST', `/api/admin/people/${to}/minutes`, { minutes, reason })
+  await inFamily((await familyByName('jones-home'))!, () =>
+    pool.query('update play_settings set chores=true'),
+  )
+  assert.equal((await change(kid2, 30, 'Please')).status, 403)
+  assert.equal((await change(mom, 30, '  ')).status, 400)
+  assert.equal((await change(mom, 0, 'Nothing')).status, 400)
+  assert.equal((await change(mom, 1.5, 'Half')).status, 400)
+  assert.equal((await change(mom, 30, 'Birthday', 999_999)).status, 404)
+  assert.equal((await change(mom, 30, ' Birthday ')).status, 200)
+  assert.equal((await change(mom, -10, 'Counted twice')).status, 200)
+  assert.equal((await me()).minutes, before + 20 * 100_000)
+  const tooMuch = await change(mom, -1000, 'Too much')
+  assert.deepEqual([tooMuch.status, /has only \d+ minutes/.test(tooMuch.text)], [409, true])
+  const { lines } = JSON.parse((await ask(kid2, 'GET', '/api/ledger')).text)
+  assert.deepEqual(
+    lines.slice(0, 2).map((l: any) => [l.kind, l.amount, l.note, l.by]),
+    [
+      ['adjust', -10 * 100_000, 'Counted twice', MOM],
+      ['adjust', 30 * 100_000, 'Birthday', MOM],
+    ],
+  )
+  const { audit } = await import('../src/ledger.ts')
+  assert.deepEqual(await inFamily((await familyByName('jones-home'))!, () => audit(pool)), [])
+})
+test('one market key serves every family, with one lookup for all of them, and is never shown', async () => {
+  const { followMarket, myFund, setFundSource, turnFund } = await import('../src/fund.ts')
+  const { turnBank } = await import('../src/bank.ts')
+  const KEY = 'SHAREDKEY123'
+  await addFamily('market-one')
+  await addFamily('market-two')
+  const both = await Promise.all(['market-one', 'market-two'].map(async n => (await familyByName(n))!))
+  const each = <T>(work: () => Promise<T>) => Promise.all(both.map(f => inFamily(f, work)))
+  await each(async () => {
+    await turnBank(true)
+    await turnFund(true)
+    await assert.rejects(setFundSource(true), /not set up/)
+    await assert.rejects(setFundSource(true, 'FAMILYKEY123'), /do not need/)
+  })
+  const save = (cookie: string, key: string) => ask(cookie, 'PUT', '/api/platform/market-key', { key })
+  assert.equal((await save(mom, KEY)).status, 404)
+  assert.equal((await save(boss, 'no spaces allowed')).status, 400)
+  assert.equal((await save(boss, KEY)).status, 200)
+  assert.equal((await view()).market.ready, true)
+  await each(() => setFundSource(true))
+  await each(() => pool.query(`update play_settings set fund_after=now()-interval '1 hour'`))
+  const seen: string[] = []
+  const lookUp = async (key: string) => {
+    seen.push(key)
+    return [{ closed: new Date(Date.now() - 60_000), change: 200 }]
+  }
+  const price = async () => ((await myFund(pool, 0)) as any).funds.find((f: any) => f.id === 'market').price
+  const before = await each(price)
+  for (const family of both) await inFamily(family, () => followMarket(lookUp))
+  assert.deepEqual(seen, [KEY])
+  assert.deepEqual(
+    await each(price),
+    before.map(p => Math.round(p * 1.02)),
+  )
+  const shown = JSON.stringify([await view(), await each(() => myFund(pool, 0))])
+  assert.ok(!shown.includes(KEY))
+
+  const again = () => each(() => pool.query('update play_settings set fund_look_at=now()'))
+  await platform.query('update settings set market_look_at=now()')
+  await again()
+  await inFamily(both[0], () => followMarket(async () => Promise.reject(new Error(`bad key ${KEY}`))))
+  const trouble = (await view()).market.trouble
+  assert.ok(trouble && !trouble.includes(KEY))
+  assert.equal((await save(boss, '')).status, 200)
+  await again()
+  await each(() => followMarket(lookUp))
+  assert.equal(seen.length, 1)
+  assert.match(((await inFamily(both[0], () => myFund(pool, 0))) as any).trouble, /not set up/)
+})
 test('signing out ends it, and a new password signs every device out', async () => {
   const { code } = await superAdmin.adminCode('evan')
   const next = await ask('', 'POST', '/api/platform/start', {
@@ -470,4 +591,21 @@ test('signing out ends it, and a new password signs every device out', async () 
   assert.equal((await ask(next.cookie, 'GET', '/api/platform')).status, 200)
   assert.equal((await ask(next.cookie, 'POST', '/api/platform/logout', {})).status, 200)
   assert.equal((await ask(next.cookie, 'GET', '/api/platform')).status, 404)
+})
+test('behind a proxy, wrong passwords from one visitor do not lock another out', async () => {
+  const base = `http://127.0.0.1:${PORT + 1}`
+  run('src/server.ts', { PORT: String(PORT + 1), PROXIES: '1' })
+  await until('the server behind a proxy', async () => (await fetch(base + '/readyz')).ok)
+  // The proxy adds the last address. Anything before it was typed by the visitor, so it must not count.
+  const attempt = async (forwarded: string) =>
+    (
+      await fetch(base + '/api/login', {
+        method: 'POST',
+        headers: { 'x-pitchin': '1', 'content-type': 'application/json', 'x-forwarded-for': forwarded },
+        body: JSON.stringify({ family: 'jones-home', name: 'Nobody', password: 'wrong' }),
+      })
+    ).status
+  for (let i = 0; i < 10; i++) assert.equal(await attempt(`10.0.0.${i}, 203.0.113.5`), 401)
+  assert.equal(await attempt('10.0.0.99, 203.0.113.5'), 429)
+  assert.equal(await attempt('203.0.113.6'), 401)
 })

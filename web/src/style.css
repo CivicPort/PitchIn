@@ -89,6 +89,185 @@ nav [aria-current] {
   background: var(--bg);
   font-weight: 600;
 }
+/* Last in the bar on a wide screen, and last in the menu on a phone. */
+.bar > .logout {
+  order: 3;
+  min-height: 40px;
+  font-size: 14px;
+}
+nav .logout,
+nav .own {
+  display: none;
+}
+.who {
+  order: 2;
+  display: grid;
+  text-decoration: none;
+  border-radius: 50%;
+}
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--bg);
+  font-weight: 700;
+  line-height: 1;
+  text-transform: uppercase;
+}
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.line > .avatar + span {
+  margin-right: auto;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+.actions .link {
+  white-space: nowrap;
+}
+.hi {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.hi .avatar,
+.you .avatar {
+  background-color: var(--card);
+}
+.you {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.you h2 {
+  margin: 0;
+}
+.you small {
+  display: block;
+  font-size: 14px;
+  font-weight: 400;
+}
+.avatars {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr); /* 24 of them, so 6 also comes out even */
+  gap: 8px;
+}
+.avatars button {
+  aspect-ratio: 1;
+  padding: 0;
+  font-size: 26px;
+  line-height: 1;
+  background: var(--bg);
+  border: 3px solid transparent;
+  border-radius: 14px;
+}
+.avatars button:hover {
+  border-color: var(--line);
+}
+.avatars [aria-pressed='true'] {
+  background: var(--card);
+  border-color: var(--go);
+}
+.burger {
+  display: none;
+}
+/* On a phone or tablet the pages open from a button instead of filling the top of every screen. */
+@media (max-width: 940px) {
+  .bar {
+    position: relative;
+    flex-wrap: nowrap;
+  }
+  .burger {
+    position: relative;
+    display: grid;
+    place-items: center;
+    order: 2;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    color: var(--ink);
+    background: var(--bg);
+    border: 0;
+    border-radius: 12px;
+  }
+  .burger path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+  }
+  .burger .count {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    margin: 0;
+  }
+  nav.menu {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 12px;
+    right: 12px;
+    z-index: 20;
+    max-height: calc(100dvh - 96px);
+    padding: 8px;
+    overflow-y: auto;
+    background: var(--card);
+    border: 2px solid var(--line);
+    border-radius: 16px;
+    box-shadow: 0 12px 32px rgb(14 49 64 / 0.22);
+  }
+  nav.menu.open {
+    display: flex;
+    flex-flow: column nowrap;
+    align-items: stretch;
+    justify-content: flex-start;
+  }
+  nav.menu a {
+    display: flex;
+    flex: none;
+    align-items: center;
+    min-height: 48px;
+    padding: 8px 14px;
+    font-size: 18px;
+  }
+  .avatars {
+    grid-template-columns: repeat(6, 1fr);
+  }
+  .bar > .logout,
+  .bar > .who {
+    display: none;
+  }
+  nav.menu .own {
+    margin-top: 6px;
+    border-top: 2px solid var(--line);
+    border-radius: 0 0 12px 12px;
+  }
+  nav.menu .logout {
+    display: block;
+    flex: none;
+    min-height: 48px;
+    margin-top: 6px;
+    padding: 8px 14px;
+    font-size: 18px;
+    text-align: left;
+    color: var(--godark);
+    background: none;
+    border: 0;
+    border-top: 2px solid var(--line);
+  }
+  nav.menu .count {
+    margin-left: auto;
+  }
+}
 .bal {
   margin-left: auto;
   display: flex;
@@ -101,6 +280,15 @@ nav [aria-current] {
   color: var(--ink);
   font-size: 18px;
   line-height: 1.2;
+}
+@media (max-width: 940px) {
+  .bal {
+    order: 1;
+    text-align: right;
+  }
+  .bal > span + span {
+    display: none; /* Home shows all of them */
+  }
 }
 main {
   padding-top: 28px;
@@ -345,6 +533,15 @@ summary {
   padding: 0;
   text-decoration: underline;
 }
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 28px;
+  margin-top: 8px;
+}
+.ways .link {
+  min-height: 44px;
+}
 .back {
   display: inline-block;
   margin-bottom: 12px;
@@ -367,6 +564,87 @@ textarea {
   padding: 10px;
   background: #fff;
   font-weight: 400;
+}
+/* Every dropdown. They stay real selects, so phones, keyboards and screen readers treat them as such. */
+select {
+  appearance: none;
+  min-height: 48px;
+  padding-right: 42px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  background: #fff
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='10' fill='none' stroke='%230e3140' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 2l6 6 6-6'/%3E%3C/svg%3E")
+    no-repeat right 14px center;
+  transition: border-color 0.15s;
+}
+select:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+select:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+/* Browsers that can style the open menu get a matching one. The others show their own. */
+@supports (appearance: base-select) {
+  select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+  select {
+    display: flex;
+    align-items: center;
+  }
+  select::picker-icon {
+    display: none;
+  }
+  select:open {
+    border-color: var(--ink);
+  }
+  select::picker(select) {
+    max-width: calc(100vw - 24px);
+    max-height: min(420px, 60vh);
+    margin: 6px 0;
+    padding: 6px;
+    color: var(--ink);
+    background: var(--card);
+    border: 2px solid var(--line);
+    border-radius: 14px;
+    box-shadow: 0 12px 32px rgb(14 49 64 / 0.22);
+  }
+  option {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+    padding: 8px 12px;
+    font-size: 1rem;
+    font-weight: 500;
+    white-space: normal;
+    border-radius: 9px;
+    cursor: pointer;
+  }
+  option:hover,
+  option:focus-visible {
+    background: var(--bg);
+  }
+  option:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: -2px;
+  }
+  option:checked {
+    font-weight: 700;
+  }
+  option:disabled {
+    color: var(--mute);
+    background: none;
+    cursor: default;
+  }
+  option::checkmark {
+    order: 1;
+    margin-left: auto;
+    color: var(--go);
+  }
 }
 .two {
   display: grid;
@@ -575,10 +853,6 @@ code {
   }
 }
 @media (max-width: 560px) {
-  .bal {
-    margin: 0;
-    width: 100%;
-  }
   .two,
   .find,
   .tiles {
@@ -732,22 +1006,15 @@ code {
   opacity: 0.45;
 }
 select.big {
-  appearance: none;
-  width: 100%;
   min-height: 68px;
   padding: 14px 52px 14px 18px;
   font-size: 20px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  cursor: pointer;
-  background: #fff
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='12' fill='none' stroke='%230e3140' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 2l8 8 8-8'/%3E%3C/svg%3E")
-    no-repeat right 18px center;
+  background-position: right 18px center;
 }
 @media (max-width: 560px) {
   select.big {
-    font-size: 17px;
     padding: 14px 44px 14px 14px;
+    font-size: 17px;
     background-position: right 14px center;
   }
 }
@@ -1410,55 +1677,57 @@ blockquote {
   gap: 12px;
   margin-bottom: 16px;
 }
-.fam {
-  border-bottom: 1px solid var(--line);
+.keeping .moves {
+  display: grid;
+  gap: 4px;
+  max-width: 320px;
 }
-.fam:last-child {
-  border-bottom: 0;
-}
-.fam summary {
+.keeping .moves li {
   display: flex;
-  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 20px;
-  cursor: pointer;
-  list-style: none;
 }
-.fam summary::-webkit-details-marker {
-  display: none;
+.families td {
+  overflow-wrap: anywhere;
 }
-.fam summary::after {
-  content: '';
-  flex: none;
-  width: 9px;
-  height: 9px;
-  margin: -4px 4px 0 0;
-  border: solid var(--mute);
-  border-width: 0 2px 2px 0;
-  transform: rotate(45deg);
-}
-.fam[open] summary::after {
-  margin-top: 4px;
-  transform: rotate(225deg);
-}
-.fam summary > :first-child {
-  margin-right: auto;
-}
-.fam summary small {
-  font-weight: 400;
+.families small {
   display: block;
   color: var(--mute);
 }
-.fam summary b {
-  overflow-wrap: anywhere;
+.families .state {
+  display: inline-block;
+  white-space: nowrap;
+}
+.families .opened td {
+  border-bottom: 0;
+}
+.families .editing td {
+  padding: 4px 18px 20px;
+  text-align: left;
+  white-space: normal;
+}
+@media (max-width: 700px) {
+  .families .wide {
+    display: none;
+  }
+  .families td,
+  .families th {
+    padding: 12px 8px;
+  }
+  .families td:first-child,
+  .families th:first-child {
+    padding-left: 14px;
+  }
+  .families td:last-child,
+  .families th:last-child {
+    padding-right: 14px;
+  }
 }
 .famedit {
   display: grid;
   justify-items: start;
   gap: 16px;
   max-width: 860px;
-  padding: 0 20px 20px;
 }
 .famedit form,
 .famedit form label {
@@ -1516,10 +1785,13 @@ blockquote {
 
 /* How often a chore counts, next to its name in House. */
 .line select.perday {
-  width: auto;
+  flex: none;
+  width: 122px;
+  white-space: nowrap;
   min-height: 44px;
   margin: 0 0 0 auto;
-  padding: 6px 30px 6px 10px;
+  padding: 6px 34px 6px 12px;
+  background-position: right 11px center;
   font-size: 0.875rem;
 }
 /* One of the badges parents made, in House. */
@@ -1611,7 +1883,8 @@ blockquote {
     grid-template-columns: minmax(0, 1fr);
   }
   .line select.perday {
-    padding: 6px 22px 6px 6px;
+    padding: 6px 28px 6px 8px;
+    background-position: right 7px center;
   }
 }
 
@@ -1717,4 +1990,53 @@ blockquote {
 }
 .worth p {
   margin: 0;
+}
+
+/* What someone promises for a loan: one line for each thing they own. */
+.promises {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.promises legend {
+  padding: 0;
+  font-weight: 600;
+}
+.promises label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 14px;
+  background: #fff;
+  border: 2px solid #7f979d;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.promises label:has(:checked) {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.promises input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--go);
+}
+.promises label > span {
+  flex: 1;
+}
+.promises small {
+  display: block;
+  color: var(--mute);
+  font-weight: 400;
+}
+.promises b {
+  white-space: nowrap;
+}
+.long {
+  overflow-wrap: anywhere;
 }

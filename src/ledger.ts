@@ -44,14 +44,21 @@ export class Moves {
     return this.map.get(account) ?? 0
   }
 }
-export async function post(db: Db, kind: string, market: number | null, moves: Moves) {
+/** `why` is for a change a parent makes by hand. */
+export async function post(
+  db: Db,
+  kind: string,
+  market: number | null,
+  moves: Moves,
+  why?: { note: string; by: number },
+) {
   const e = [...moves.map].filter(([, a]) => a !== 0)
   if (!e.length) return
   await db.query(
-    `with t as (insert into transfers (kind, market_id) values ($1,$2) returning id)
+    `with t as (insert into transfers (kind, market_id, note, by_user) values ($1,$2,$5,$6) returning id)
     insert into entries (transfer_id, account_id, amount)
     select t.id, x.a, x.m from t, unnest($3::bigint[], $4::bigint[]) x(a, m)`,
-    [kind, market, e.map(x => x[0]), e.map(x => x[1])],
+    [kind, market, e.map(x => x[0]), e.map(x => x[1]), why?.note ?? null, why?.by ?? null],
   )
 }
 

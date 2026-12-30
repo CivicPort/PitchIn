@@ -25,3 +25,12 @@ e2e load:
 test-backup:
 	@NS=pitchin-test $(C) test-up
 	@sh scripts/test-backup.sh; r=$$?; NS=pitchin-test $(C) test-down; exit $$r
+# The setup for a server on the internet, on this computer with throwaway data. See docs/HOSTING.md.
+.PHONY: test-server
+test-server:
+	@sh scripts/test-server.sh
+
+# Send the code to your server on the internet and update it. deploy.env says where it is.
+.PHONY: deploy
+deploy:
+	@sh deploy/server/send.sh

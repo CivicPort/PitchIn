@@ -6,6 +6,7 @@ import { Err, Field } from './parts.tsx'
 export function Forgot({ mail, back }: { mail: boolean; back: () => void }) {
   const action = useAction()
   const [sent, setSent] = useState(false)
+  const [who, setWho] = useState('')
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const form = Object.fromEntries(new FormData(e.currentTarget))
@@ -28,28 +29,38 @@ export function Forgot({ mail, back }: { mail: boolean; back: () => void }) {
           </p>
         ) : sent ? (
           <p role="status">
-            <b>Check your email.</b> If that is a parent in a family with an email address, a link is on its
-            way to it. It works once, for an hour.
+            <b>Check your email.</b> If that is a parent with an email address, a link is on its way to it. It
+            works once, for an hour.
           </p>
         ) : (
           <form onSubmit={submit}>
             <p>
-              <b>Parents:</b> get a link at your family’s email address.
+              <b>Parents:</b> get a link by email.
             </p>
-            <Field label="Family name">
+            <Field label="Your email" hint="Or your name, if you never added one">
               <input
-                name="family"
+                name="name"
                 required
-                maxLength={40}
-                defaultValue={savedFamily()}
-                autoComplete="organization"
+                maxLength={200}
+                autoComplete="username"
                 autoCapitalize="none"
                 spellCheck={false}
+                value={who}
+                onChange={e => setWho(e.target.value)}
               />
             </Field>
-            <Field label="Your name" hint="The one you log in with">
-              <input name="name" required maxLength={30} autoComplete="username" />
-            </Field>
+            {who.trim() && !who.includes('@') && (
+              <Field label="Family name" hint="If you leave it empty and no email comes, try again with it.">
+                <input
+                  name="family"
+                  maxLength={40}
+                  defaultValue={savedFamily()}
+                  autoComplete="organization"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                />
+              </Field>
+            )}
             <Err>{action.error}</Err>
             <button className="b" disabled={action.busy}>
               Email me a link
@@ -148,54 +159,70 @@ export function KidPassword({ person, close }: { person: any; close: () => void 
   )
 }
 
-/** House, Settings: where the links go. Only there when one copy holds many families. */
-export function FamilyEmail() {
-  const [data, setData] = useState<any>()
+/** Your settings, for parents, when one copy holds many families: what they log in with and where their links go. */
+export function OwnEmail({
+  parent,
+  reload,
+}: {
+  parent: { email?: string; shared: string | null; mail: boolean }
+  reload: () => Promise<void>
+}) {
   const [saved, setSaved] = useState(false)
+  const [changing, setChanging] = useState(false)
   const action = useAction()
-  const load = () => api('/admin/email').then(setData)
-  useEffect(() => void load().catch(() => {}), [])
-  if (!data?.many) return null
   return (
     <form
-      key={data.email ?? ''}
       className="card panel"
       onSubmit={e => {
         e.preventDefault()
         const typed = Object.fromEntries(new FormData(e.currentTarget))
         void action.run(async () => {
           setSaved(false)
-          await api('/admin/email', typed, 'PUT')
-          await load()
+          await api('/account/email', typed, 'PUT')
+          await reload()
           setSaved(true)
+          setChanging(false)
         })
       }}
     >
-      <h2>Your family’s email</h2>
+      <h2>Your email</h2>
       <p className="mute">
-        {data.email
-          ? 'If a parent forgets their password, the link to choose a new one goes here.'
-          : 'Add one, so a parent who forgets their password can get back in.'}{' '}
-        Use an address only parents can open.
-        {!data.mail && ' Emails are not being sent yet on this copy of Pitch In.'}
+        {parent.email
+          ? 'You can log in with it, and the link to choose a new password goes here if you forget yours.'
+          : `Add one to log in with it instead of your name, and to get back in if you forget your password.${
+              parent.shared ? ` Until then, password links go to ${parent.shared}.` : ''
+            }`}
+        {!parent.mail && ' Emails are not being sent yet on this copy of Pitch In.'}
       </p>
-      <Field label="Email address">
-        <input
-          name="email"
-          type="email"
-          maxLength={200}
-          defaultValue={data.email ?? ''}
-          autoComplete="email"
-        />
-      </Field>
-      <Field label="Your password" hint="To be sure it is you">
-        <input name="password" type="password" required autoComplete="current-password" />
-      </Field>
-      <Err>{action.error}</Err>
+      {changing || !parent.email ? (
+        <>
+          <Field label="Email address">
+            <input
+              name="email"
+              type="email"
+              required
+              maxLength={200}
+              defaultValue={parent.email ?? ''}
+              autoComplete="email"
+            />
+          </Field>
+          <Field label="Your password" hint="To be sure it is you">
+            <input name="password" type="password" required autoComplete="current-password" />
+          </Field>
+          <Err>{action.error}</Err>
+          <button className="b" disabled={action.busy}>
+            Save email
+          </button>
+        </>
+      ) : (
+        <p className="top">
+          <b className="long">{parent.email}</b>
+          <button type="button" className="link" onClick={() => (setChanging(true), setSaved(false))}>
+            Change
+          </button>
+        </p>
+      )}
       {saved && <p role="status">Saved.</p>}
-      <button className="b alt" disabled={action.busy}>
-        Save
-      </button>
     </form>
   )
 }

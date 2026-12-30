@@ -2,6 +2,7 @@
 import { type FastifyRequest, type FastifyInstance } from 'fastify'
 import { config } from '../config.ts'
 import { inFamily, Oops, pool, type Family } from '../db.ts'
+import { parentWith, saveEmail } from '../emails.ts'
 import * as families from '../families.ts'
 import { signupsOpen } from '../platform.ts'
 import * as reset from '../reset.ts'
@@ -43,36 +44,56 @@ export function signInRoutes(app: FastifyInstance) {
       hook: 'preHandler' as const,
       keyGenerator: (request: FastifyRequest) => {
         const { family, name } = (request.body ?? {}) as Record<string, unknown>
-        return `${request.url} ${request.ip} ${families.tidyName(String(family))} ${String(name).toLowerCase()}`
+        return `${request.url} ${request.ip} ${families.tidyName(String(family ?? ''))} ${String(name).toLowerCase()}`
       },
     },
   }
-  type Typed = { family?: string; name: string; password: string; code?: string }
+  type Typed = { family?: string; name: string; password: string; code?: string; email?: string }
   const creds = { family: str(40, 0), name: str(30), password: str(200) }
   const familyOf = async ({ family }: Typed) =>
     config.manyFamilies ? families.familyByName(family ?? '') : families.HOME
-  app.post('/api/login', { config: slow, schema: body(creds, ['family']) }, async (request, reply) => {
-    const typed = input<Typed>(request)
-    const family = await familyOf(typed)
-    if (!family) return users.loginNowhere(typed.password)
-    const token = await inFamily(family, async () =>
-      users.startSession(pool, await users.login(typed.name, typed.password)),
-    )
-    reply.setCookie(COOKIE, cookieFor(family, token), cookieOptions)
-    return { ok: true }
-  })
+  const guessFamily = async (name: string) =>
+    config.manyFamilies ? families.familyOfPerson(name) : families.HOME
+  app.post(
+    '/api/login',
+    { config: slow, schema: body({ ...creds, name: str(200) }, ['family']) },
+    async (request, reply) => {
+      const typed = input<Typed>(request)
+      // No name has an @, so this is a parent's email address, which is in one family only.
+      const byEmail = config.manyFamilies && typed.name.includes('@')
+      const parent = byEmail ? await parentWith(typed.name) : undefined
+      if (byEmail && !parent) return users.loginNowhere(typed.password, users.NO_EMAIL_MATCH)
+      const family =
+        parent?.family ?? (typed.family?.trim() ? await familyOf(typed) : await guessFamily(typed.name))
+      if (!family) return users.loginNowhere(typed.password)
+      const token = await inFamily(family, async () =>
+        users.startSession(pool, await users.login(parent?.user ?? typed.name, typed.password)),
+      )
+      reply.setCookie(COOKIE, cookieFor(family, token), cookieOptions)
+      return { ok: true, family: family.name } // the device remembers it
+    },
+  )
   app.post(
     '/api/register',
-    { config: slow, schema: body({ ...creds, code: str(100, 0) }, ['code', 'family']) },
+    {
+      config: slow,
+      schema: body({ ...creds, code: str(100, 0), email: str(200, 0) }, ['code', 'family', 'email']),
+    },
     async (request, reply) => {
       const typed = input<Typed>(request)
       const code = typed.code ?? ''
       const family = await familyOf(typed)
       if (!family) throw new Oops(users.WRONG_CODE)
       if (families.stopped(family)) throw new Oops('This family is paused. Ask a parent.', 403)
+      const email = config.manyFamilies ? families.tidyEmail(typed.email ?? '') : null
       const mayStart = !config.manyFamilies || (await families.setupCodeOk(family, code))
       const token = await inFamily(family, async () =>
-        users.startSession(pool, await users.register(code, typed.name, typed.password, mayStart)),
+        users.startSession(
+          pool,
+          await users.register(code, typed.name, typed.password, mayStart, async (user, isAdmin) => {
+            if (email) await saveEmail(family, user, email, isAdmin)
+          }),
+        ),
       )
       reply.setCookie(COOKIE, cookieFor(family, token), cookieOptions)
       return { ok: true }
@@ -80,9 +101,9 @@ export function signInRoutes(app: FastifyInstance) {
   )
   app.post(
     '/api/forgot',
-    { config: slow, schema: body({ family: str(40), name: str(30) }) },
+    { config: slow, schema: body({ family: str(40, 0), name: str(200) }, ['family']) },
     async request => {
-      const { family, name } = input<{ family: string; name: string }>(request)
+      const { family, name } = input<{ family?: string; name: string }>(request)
       reset.forgot(family, name)
       return { ok: true }
     },

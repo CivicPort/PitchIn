@@ -162,7 +162,7 @@ export function useAction() {
   return { busy, error, setError, run }
 }
 
-/** The family name typed on this device, so kids only type it once. Empty at home. */
+/** The family this device last signed in to, so nobody types it twice. Empty at home. */
 export const savedFamily = () => {
   try {
     return localStorage.getItem('family') ?? ''

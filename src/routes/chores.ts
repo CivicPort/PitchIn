@@ -6,7 +6,7 @@ import * as badges from '../family-badges.ts'
 import * as jar from '../jar.ts'
 import { changed } from '../live.ts'
 import { lastWeek } from '../fund.ts'
-import { canPledge, familyLoans, loanTerms, myLoan } from '../loans.ts'
+import { canPledge, familyLoans, loanTerms, myLoan, waitUntil } from '../loans.ts'
 import { currentPrices } from '../prices.ts'
 import * as questions from '../questions.ts'
 import * as raises from '../raises.ts'
@@ -25,6 +25,7 @@ export function choreRoutes(app: FastifyInstance) {
         ...(await loanTerms(pool)),
         funds: await lastWeek(pool, request.user.id),
         pledges: await canPledge(pool, request.user.id),
+        waitUntil: await waitUntil(pool, request.user.id),
       },
       loan: await myLoan(pool, request.user.id),
       ...(await jar.currentJar(pool)),

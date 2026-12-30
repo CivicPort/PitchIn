@@ -26,6 +26,7 @@ const routes = await Promise.all([
   import('../src/routes/chores.ts').then(m => m.choreRoutes),
   import('../src/routes/bank.ts').then(m => m.bankRoutes),
   import('../src/routes/admin.ts').then(m => m.adminRoutes),
+  import('../src/routes/account.ts').then(m => m.accountRoutes),
 ])
 type Family = { id: number; schema: string }
 
@@ -145,6 +146,7 @@ test('only the setup code makes the first admin, and only once', async () => {
   assert.equal(first.status, 200)
   mom = first.cookie
   assert.match((await ask(mom, 'GET', '/api/me')).text, /"role":"admin"/)
+  assert.equal(JSON.parse((await ask(mom, 'GET', '/api/me')).text).settings.chores, true) // where a family starts
   assert.equal((await join('smith-home', 'Second', smithCode)).status, 400)
 })
 test('the same name can be in two families, and each signs in only to its own', async () => {
@@ -173,7 +175,7 @@ test('the same name can be in two families, and each signs in only to its own', 
     const [reward, trip] = ['reward 0', 'trip'].map(
       async n => (await listOf(pool, 'rewards')).find(r => r.name === `${MARK} ${n}`)!.id,
     )
-    await setLoanTerms(pool, 5, 10, 600, 4, 5)
+    await setLoanTerms(pool, 5, 10, 600, 4, 5, 2)
     const saver = await addPerson(`${MARK} Saver`, PASS, 'member')
     await grant(pool, saver, 5 * 100_000, true)
     await askForLoan(saver, await reward, 20, 5)
@@ -208,12 +210,67 @@ test('the same name can be in two families, and each signs in only to its own', 
   assert.deepEqual([wrong.status, wrong.text], [nowhere.status, nowhere.text])
   assert.equal(wrong.status, 401)
 })
+test('a name that only one family has is enough to sign in, and nothing tells which names exist', async () => {
+  const login = (name: string, password: string, family?: string) =>
+    ask('', 'POST', '/api/login', { name, password, ...(family === undefined ? {} : { family }) })
+  const boss = await login(` ${MARK} boss `, PASS)
+  assert.equal(boss.status, 200)
+  assert.equal(JSON.parse(boss.text).family, 'jones-home')
+  assert.match(boss.cookie, new RegExp(`^session=${jones.id}\\.`))
+  assert.equal((await login('Mom', PASS, ' ')).status, 200)
+  const both = await login('Sam', PASS) // right in one family, but two have a Sam
+  const wrong = await login(`${MARK} Boss`, 'not the password')
+  const nobody = await login('Nobody Here', PASS)
+  assert.equal(both.status, 401)
+  for (const other of [wrong, nobody]) assert.deepEqual([other.status, other.text], [both.status, both.text])
+})
 test('a cookie cannot be pointed at another family', async () => {
   const token = mom.replace(/^session=\d+\./, '')
   assert.notEqual(token, mom)
   for (const id of [jones.id, home.id, 999, 0, `${jones.id}.${smith.id}`, '', -1])
     assert.equal((await ask(`session=${id}.${token}`, 'GET', '/api/me')).status, 401)
   assert.equal((await ask(`session=${token}`, 'GET', '/api/me')).status, 401)
+})
+test('people change their own password and picture, and only their family sees it', async () => {
+  const lee = await inFamily(smith, () => addPerson('Lee', PASS, 'member'))
+  const login = async (password: string) =>
+    ask('', 'POST', '/api/login', { family: 'smith-home', name: 'Lee', password })
+  const [here, there] = [(await login(PASS)).cookie, (await login(PASS)).cookie]
+  const change = (old: string, password: string) =>
+    ask(here, 'POST', '/api/account/password', { old, password })
+  assert.equal((await change('not it', 'a newer password')).status, 403)
+  assert.equal((await change(PASS, 'short')).status, 400)
+  assert.equal((await change(PASS, 'a newer password')).status, 200)
+  assert.equal((await ask(here, 'GET', '/api/me')).status, 200)
+  assert.equal((await ask(there, 'GET', '/api/me')).status, 401)
+  assert.equal((await login(PASS)).status, 401)
+  assert.equal((await login('a newer password')).status, 200)
+
+  const avatar = async () => JSON.parse((await ask(here, 'GET', '/api/me')).text).avatar as string | null
+  const put = (what: string, value: string) =>
+    ask(here, 'PUT', `/api/account/${what}`, { [what === 'photo' ? 'jpeg' : what]: value })
+  assert.equal((await put('avatar', '🦊')).status, 200)
+  assert.equal(await avatar(), '🦊')
+  assert.equal((await put('avatar', '<b>')).status, 400)
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(500, 7)])
+  assert.equal((await put('photo', Buffer.from('<svg>'.repeat(50)).toString('base64'))).status, 400)
+  assert.equal(
+    (await put('photo', Buffer.concat([jpeg, Buffer.alloc(100_000)]).toString('base64'))).status,
+    400,
+  )
+  assert.equal((await put('photo', jpeg.toString('base64'))).status, 200)
+  const photo = `/api/people/${lee}/photo/${await avatar()}`
+  const seen = await fetch(BASE + photo, { headers: { cookie: mom } })
+  assert.equal(seen.headers.get('content-type'), 'image/jpeg')
+  assert.deepEqual(Buffer.from(await seen.arrayBuffer()), jpeg)
+  const jones = await ask('', 'POST', '/api/login', { name: `${MARK} Boss`, password: PASS })
+  assert.equal((await ask(jones.cookie, 'GET', photo)).status, 404)
+  assert.equal((await ask('', 'GET', photo)).status, 401)
+  // A parent can take a picture down. Another kid cannot.
+  assert.equal((await ask(sam, 'DELETE', `/api/admin/people/${lee}/photo`)).status, 403)
+  assert.equal((await ask(mom, 'DELETE', `/api/admin/people/${lee}/photo`)).status, 200)
+  assert.equal((await ask(mom, 'GET', photo)).status, 404)
+  assert.equal(await avatar(), null)
 })
 test('no route shows or changes anything of another family', async () => {
   // The routes list themselves, so a new one is covered without being added here.

@@ -1,4 +1,5 @@
 import { Fragment, useState } from 'react'
+import { moved } from './keeping-up.tsx'
 import { amt, api, day, useAction, useData, when, mins } from './lib.ts'
 import { Todo } from './assign.tsx'
 import { Streaks } from './badges.tsx'
@@ -113,6 +114,11 @@ export function Chores({ me, refreshMe }: { me: any; refreshMe: () => void }) {
         </div>
         <div className="card panel">
           <h2>Spend minutes</h2>
+          {borrowing.on && borrowing.waitUntil && (
+            <p className="mute">
+              Your last loan was late, so you can borrow again on {day(borrowing.waitUntil)}.
+            </p>
+          )}
           {data.rewards.length ? (
             <div>
               {data.rewards.map((x: any) => (
@@ -129,6 +135,7 @@ export function Chores({ me, refreshMe }: { me: any; refreshMe: () => void }) {
                     <span className="btns">
                       {borrowing.on &&
                         !busyLoan &&
+                        !borrowing.waitUntil &&
                         (leastDown(x.minutes, borrowing) < x.minutes || borrowing.pledges.length > 0) && (
                           <button
                             className="link"
@@ -175,7 +182,10 @@ export function Chores({ me, refreshMe }: { me: any; refreshMe: () => void }) {
           <Err>{claiming.error}</Err>
           {data.prices.on && (
             <p className="mute">
-              Prices go up {data.prices.rate}% every month. Next time: {day(data.prices.next)}.
+              {data.prices.vary
+                ? `Prices change every month and usually go up.${data.prices.recent.length ? ` Last time they ${moved(data.prices.recent.at(-1).percent)}.` : ''}`
+                : `Prices go up ${data.prices.rate}% every month.`}{' '}
+              Next time: {day(data.prices.next)}.
             </p>
           )}
         </div>

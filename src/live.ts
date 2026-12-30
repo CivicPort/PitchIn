@@ -30,7 +30,7 @@ export function listen(onChange: (family: number | null, ids: string) => void) {
   let client: pg.Client | undefined
   const connect = async () => {
     if (stopped) return
-    client = new pg.Client({ connectionString: config.databaseUrl, keepAlive: true })
+    client = new pg.Client({ ...config.database, keepAlive: true })
     let again = false
     const retry = () => {
       if (!again && !stopped) {

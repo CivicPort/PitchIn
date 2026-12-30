@@ -59,11 +59,20 @@ export function bankRoutes(app: FastifyInstance) {
 
   const asked = {
     ...{ rewardId: int(), minutes: int(1, 100_000), down: int(0, 100_000) },
-    ...{ pledge: { enum: loans.pledges }, bond: int() },
+    pledges: {
+      type: 'array',
+      maxItems: 24,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: { kind: { enum: loans.pledges }, bond: int() },
+        required: ['kind'],
+      },
+    },
   }
-  add('POST', '/api/loans', body(asked, ['pledge', 'bond']), r => {
-    const { rewardId, minutes, down, pledge, bond } = input<any>(r)
-    return loans.askForLoan(me(r), rewardId, minutes, down, pledge, bond)
+  add('POST', '/api/loans', body(asked, ['pledges']), r => {
+    const { rewardId, minutes, down, pledges } = input<any>(r)
+    return loans.askForLoan(me(r), rewardId, minutes, down, pledges)
   })
   add('DELETE', '/api/loans', {}, r => loans.takeBackRequest(pool, me(r)))
   add('POST', '/api/loans/pay', body({ minutes: minutesOrAll }), r =>
@@ -80,7 +89,14 @@ export function bankRoutes(app: FastifyInstance) {
   add(
     'PUT',
     '/api/admin/loan-terms',
-    body({ down: int(5, 90), interest: int(1, 25), most: int(5, 600), weeks: int(1, 12), late: int(0, 60) }),
+    body({
+      down: int(5, 90),
+      interest: int(1, 25),
+      most: int(5, 600),
+      weeks: int(1, 12),
+      late: int(0, 60),
+      wait: int(0, 52),
+    }),
     r =>
       loans.setLoanTerms(
         pool,
@@ -89,6 +105,7 @@ export function bankRoutes(app: FastifyInstance) {
         input<any>(r).most,
         input<any>(r).weeks,
         input<any>(r).late,
+        input<any>(r).wait,
       ),
   )
   add(
@@ -119,5 +136,6 @@ export function bankRoutes(app: FastifyInstance) {
   add('PUT', '/api/admin/inflation-rate', body({ percent: int(1, 10) }), r =>
     prices.setInflationRate(pool, input<any>(r).percent),
   )
+  add('PUT', '/api/admin/prices-vary', body(onOff), r => prices.setPricesVary(pool, input<any>(r).on))
   add('PUT', '/api/admin/fund', body(onOff), r => fund.turnFund(input<any>(r).on))
 }

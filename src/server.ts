@@ -9,6 +9,7 @@ import { config } from './config.ts'
 import { anyFamily, inFamily, Oops, pool } from './db.ts'
 import { stopped } from './families.ts'
 import { flush, listen } from './live.ts'
+import { accountRoutes } from './routes/account.ts'
 import { adminRoutes } from './routes/admin.ts'
 import { bankRoutes } from './routes/bank.ts'
 import { choreRoutes } from './routes/chores.ts'
@@ -22,6 +23,7 @@ const app = Fastify({
   logger: { level: process.env.LOG_LEVEL ?? 'warn' },
   bodyLimit: 20_000,
   forceCloseConnections: true,
+  trustProxy: (_address, hop) => hop < config.proxies,
 })
 app.removeContentTypeParser('text/plain')
 await app.register(cookie)
@@ -85,6 +87,7 @@ tradingRoutes(app)
 choreRoutes(app)
 bankRoutes(app)
 adminRoutes(app)
+accountRoutes(app)
 platformRoutes(app)
 signUpRoute(app)
 

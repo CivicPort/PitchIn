@@ -2,6 +2,7 @@
 import { type FastifyInstance, type FastifyRequest } from 'fastify'
 import { config } from '../config.ts'
 import { inFamily, Oops, pool } from '../db.ts'
+import { parentWith, saveEmail, TAKEN } from '../emails.ts'
 import * as families from '../families.ts'
 import * as platform from '../platform.ts'
 import * as users from '../users.ts'
@@ -95,6 +96,14 @@ export function platformRoutes(app: FastifyInstance) {
     await platform.setSignups(admin(request), input<any>(request).on)
     return { ok: true }
   })
+  app.put(
+    '/api/platform/market-key',
+    { schema: body({ key: { type: 'string', pattern: '^([A-Za-z0-9]{8,64})?$' } }) },
+    async request => {
+      await platform.setMarketKey(admin(request), input<any>(request).key)
+      return { ok: true }
+    },
+  )
   app.post(
     '/api/platform/families',
     { schema: body({ name: str(40), email: str(200, 0) }, ['email']) },
@@ -157,11 +166,18 @@ export function signUpRoute(app: FastifyInstance) {
       const typed = input<{ family: string; email: string; name: string; password: string }>(request)
       await users.newLogin(typed.name, typed.password) // say what is wrong before making anything
       if (!typed.email.trim()) throw new Oops('Enter your email address.')
-      const { name, code } = await platform.add('A parent', typed.family, typed.email)
+      const email = families.tidyEmail(typed.email)!
+      if (await parentWith(email)) throw new Oops(TAKEN, 409)
+      const { name, code } = await platform.add('A parent', typed.family, email)
       try {
         const family = (await families.familyByName(name))!
         const token = await inFamily(family, async () =>
-          users.startSession(pool, await users.register(code, typed.name, typed.password, true)),
+          users.startSession(
+            pool,
+            await users.register(code, typed.name, typed.password, true, user =>
+              saveEmail(family, user, email, true),
+            ),
+          ),
         )
         reply.setCookie(COOKIE, cookieFor(family, token), cookieOptions)
       } catch (e) {

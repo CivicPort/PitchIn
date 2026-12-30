@@ -5,7 +5,7 @@ import { one, pool, roleOf } from './db.ts'
 
 /** Runs `work` alone: several copies of the app may start together, and a family may be added meanwhile. */
 export async function alone<T>(work: (db: pg.Client) => Promise<T>) {
-  const db = new pg.Client({ connectionString: config.databaseUrl })
+  const db = new pg.Client(config.database)
   await db.connect()
   try {
     await db.query('select pg_advisory_lock(7215)')

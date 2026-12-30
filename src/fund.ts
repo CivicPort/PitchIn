@@ -2,10 +2,11 @@
 // or follows the real market.
 import { randomInt } from 'node:crypto'
 import { enterBank } from './chores.ts'
-import { USD } from './config.ts'
+import { config, USD } from './config.ts'
 import { all, one, Oops, pool, tx, type Db } from './db.ts'
 import { freePledges, pledged } from './loans.ts'
 import { lookUpMarket, type MarketDay } from './real-market.ts'
+import { marketReady, NOT_SET_UP, sharedDays } from './shared-market.ts'
 import { issue } from './users.ts'
 
 /**
@@ -41,7 +42,7 @@ export function nextPriceTime(time: Date) {
 export async function myFund(db: Db, user: number) {
   const settings = await one(
     db,
-    'select fund, fund_next_at, fund_real, fund_looked_at, fund_trouble from play_settings',
+    'select fund, fund_next_at, fund_real, fund_looked_at, fund_trouble, fund_key is not null as own_key from play_settings',
   )
   if (!settings.fund) return { on: false }
   const funds = await all(
@@ -67,6 +68,8 @@ export async function myFund(db: Db, user: number) {
     real: settings.fund_real,
     lookedAt: settings.fund_looked_at,
     trouble: settings.fund_trouble,
+    shared: config.manyFamilies && !settings.own_key, // the key is the super admin's, not the family's
+    ready: await marketReady(),
     funds: fundIds.map(id => {
       const { name, most, losing, times } = FUNDS[id]
       return {
@@ -255,26 +258,28 @@ async function setPrice(db: Db, fund: FundId, at: Date, change: number) {
 
 /**
  * Follows the real market while an admin has chosen that. It looks every 4 hours, and one worker at a time does it.
+ * With many families, one lookup is shared, so each family can ask for it more often without going online.
  * With no new day (a weekend, a holiday or no internet) the price stays where it was. True when a page should refresh.
  */
 export async function followMarket(lookUp: (key: string) => Promise<MarketDay[]> = lookUpMarket) {
   const turn = await one(
     pool,
-    `update play_settings set fund_look_at=clock_timestamp() + interval '4 hours'
+    `update play_settings set fund_look_at=clock_timestamp()
+        + case when fund_key is null then interval '10 minutes' else interval '4 hours' end
       where fund and fund_real and fund_look_at <= clock_timestamp() returning fund_key key`,
   )
   if (!turn) return false
   let days: MarketDay[] = []
   let trouble: string | null = null
   try {
-    days = await lookUp(turn.key)
+    days = turn.key === null ? await sharedDays(lookUp) : await lookUp(turn.key)
   } catch (e) {
     trouble = e instanceof Oops ? e.message : 'The market data could not be read.'
   }
   await tx(async db => {
     const settings = await one(
       db,
-      `select fund and fund_real and fund_key=$1 as same, fund_after, clock_timestamp() now
+      `select fund and fund_real and fund_key is not distinct from $1 as same, fund_after, clock_timestamp() now
         from play_settings for update`,
       [turn.key],
     )
@@ -310,7 +315,10 @@ export const setFundSource = (real: boolean, key?: string) =>
         )
       return
     }
-    if (!key && !now.fund_key) throw new Oops('Enter your Alpha Vantage key.')
+    if (config.manyFamilies) {
+      if (key && !now.fund_key) throw new Oops('Families do not need a key of their own here.')
+      if (!now.fund_key && !(await marketReady())) throw new Oops(NOT_SET_UP, 409)
+    } else if (!key && !now.fund_key) throw new Oops('Enter your Alpha Vantage key.')
     await db.query(
       `update play_settings set fund_key=coalesce($1, fund_key), fund_look_at=$2, fund_trouble=null, fund_looked_at=null,
         fund_after=case when fund_real then fund_after else $2 end, fund_real=true`,

@@ -1,5 +1,42 @@
 import { amt, USD } from './lib.ts'
 
+/** Rounded first, so a change too small to show is not called a rise. */
+const tenth = (percent: number) => Math.round(percent * 10) / 10
+/** What prices did in a month, like "went up 4.1%". */
+export function moved(percent: number) {
+  const by = tenth(percent)
+  return by === 0 ? 'stayed the same' : `went ${by > 0 ? 'up' : 'down'} ${Math.abs(by)}%`
+}
+
+/** The last months one by one, and what it means when prices rise by less than before. */
+function LastMonths({ recent }: { recent: { at: string; percent: number }[] }) {
+  if (!recent.length) return <p>The first change has not come yet.</p>
+  const [now, before] = recent.map(change => tenth(change.percent)).reverse()
+  return (
+    <>
+      <p>What prices did:</p>
+      <ul className="moves">
+        {recent.map(({ at, percent }) => (
+          <li key={at}>
+            <span>{new Date(at).toLocaleDateString('en-US', { month: 'long' })}</span>
+            <b>{moved(percent)}</b>
+          </li>
+        ))}
+      </ul>
+      {now < 0 ? (
+        <p>Prices fell a little. That is rare, and they usually go up again.</p>
+      ) : (
+        now > 0 &&
+        now < before && (
+          <p>
+            Prices went up by less than the month before. Inflation slowed down, but things still cost more.
+          </p>
+        )
+      )}
+    </>
+  )
+}
+
 const MONTHS = 6 // as long as the longest bond, so every row is finished by then
 const after = (percent: number) => 100 * (1 + percent / 100) ** MONTHS
 
@@ -19,9 +56,13 @@ export function KeepingUp({ data }: { data: any }) {
     <section className="card panel keeping" aria-labelledby="keeping-up">
       <h2 id="keeping-up">Will your minutes keep up?</h2>
       <p>
-        Rewards cost {prices.rate}% more every month. This is called <b>inflation</b>. A reward that costs{' '}
-        <b>100 min</b> now will cost about <b>{show(cost)}</b> in {MONTHS} months.
+        {prices.vary
+          ? `Prices change every month. Most months they go up, by about ${prices.rate}%.`
+          : `Rewards cost ${prices.rate}% more every month.`}{' '}
+        This is called <b>inflation</b>. A reward that costs <b>100 min</b> now will cost about{' '}
+        <b>{show(cost)}</b> in {MONTHS} months{prices.vary && ', but nobody knows exactly'}.
       </p>
+      {prices.vary && <LastMonths recent={prices.recent} />}
       <p>If you start with 100 min, in {MONTHS} months you have:</p>
       <ul>
         {rows.map(({ name, ends, percent }) => {

@@ -1,0 +1,43 @@
+# Added to the simple version when it runs on a server that anyone can open: HTTPS in front, and a backup every day.
+# Works on any Linux server with Docker. Start it with deploy/server/server.sh, see docs/HOSTING.md.
+x-logs: &logs { options: { max-size: 5m } }
+services:
+  app: { env_file: [{ path: '${MAIL_ENV:-mail.env}', required: false }] }
+  worker: { env_file: [{ path: '${MAIL_ENV:-mail.env}', required: false }] }
+  caddy: # gets and renews the certificate by itself, and is the only part other computers can reach
+    image: caddy:2-alpine
+    environment: {
+        SITE: '${SITE:?Start with deploy/server/server.sh up}',
+        ALSO: '${ALSO:-http://none.invalid}',
+        CADDYFILE: '${CADDYFILE:-}',
+      } # the last one makes it start again when the file changes
+    ports: ['${HTTP_PORT:-80}:80', '${HTTPS_PORT:-443}:443']
+    volumes: ['./deploy/server/Caddyfile:/etc/caddy/Caddyfile:ro', 'caddy_data:/data', 'caddy_config:/config']
+    depends_on: { app: { condition: service_healthy } }
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    logging: *logs
+    healthcheck:
+      {
+        test: [CMD, wget, -qO, /dev/null, 'http://127.0.0.1:2019/config/'],
+        interval: 5s,
+        retries: 12,
+        start_period: 30s,
+      }
+  backups:
+    build: deploy/server/save
+    env_file: [{ path: '${BACKUP_ENV:-backup.env}', required: false }]
+    environment:
+      { PGHOST: postgres, PGUSER: pitchin, PGDATABASE: pitchin, PGPASSWORD: '${POSTGRES_PASSWORD}' }
+    volumes: ['kept:/kept']
+    depends_on: { app: { condition: service_healthy } } # the tables are there by then
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    logging: *logs
+    healthcheck: { test: [CMD, backup, healthy], interval: 5s, timeout: 5s, retries: 24, start_period: 60s }
+volumes: { caddy_data: {}, caddy_config: {}, kept: {} }

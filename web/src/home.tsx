@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { Avatar } from './avatar.tsx'
 import { Todo } from './assign.tsx'
 import { MyBadges } from './badges.tsx'
 import { Party } from './jar.tsx'
@@ -24,7 +25,10 @@ export function Home({ me }: { me: any }) {
   return (
     <>
       <Party user={me.id} streak={chores.data.streak} jar={chores.data.jar} given={chores.data.badges} />
-      <h1>Hi {me.name}!</h1>
+      <h1 className="hi">
+        <Avatar person={me} size={48} />
+        Hi {me.name}!
+      </h1>
       <Err>{error}</Err>
       <section className="card hero" aria-labelledby="all-minutes">
         <h2 id="all-minutes">
@@ -100,7 +104,10 @@ function NextReward({ rewards, prices, have }: { rewards: any[]; prices: any; ha
       <progress max={cost} value={Math.min(have, cost)} aria-label={`Minutes saved for ${reward.name}`} />
       <p>
         {ready ? 'You have enough.' : `${amt(cost - have, true)} to go.`}
-        {prices.on && ` The price goes up ${prices.rate}% on ${day(prices.next)}.`}
+        {prices.on &&
+          (prices.vary
+            ? ` The price changes on ${day(prices.next)}, and usually goes up.`
+            : ` The price goes up ${prices.rate}% on ${day(prices.next)}.`)}
       </p>
     </section>
   )

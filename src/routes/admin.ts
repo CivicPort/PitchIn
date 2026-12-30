@@ -1,10 +1,9 @@
 // The House page: people, invites, cash, starter traders and the ledger check.
 import { type FastifyInstance } from 'fastify'
-import { config } from '../config.ts'
-import { all, one, Oops, platform, pool } from '../db.ts'
+import { all, one, Oops, pool } from '../db.ts'
 import { audit } from '../ledger.ts'
 import { changed } from '../live.ts'
-import { setEmail, setPassword } from '../reset.ts'
+import { setPassword } from '../reset.ts'
 import { addStarter } from '../starter.ts'
 import * as users from '../users.ts'
 import { int, str, body, params, id, input, admin } from './shared.ts'
@@ -13,7 +12,7 @@ export function adminRoutes(app: FastifyInstance) {
   app.get('/api/admin', { preHandler: admin }, async () => ({
     people: await all(
       pool,
-      `select u.id, u.name, u.role, a.balance wallet, b.balance minutes from users u
+      `select u.id, u.name, u.role, u.avatar, a.balance wallet, b.balance minutes from users u
         join accounts a on a.user_id=u.id and a.kind='wallet' and not a.chores
         join accounts b on b.user_id=u.id and b.kind='wallet' and b.chores where not is_bot
           order by lower(u.name)`,
@@ -102,35 +101,13 @@ export function adminRoutes(app: FastifyInstance) {
       return { ok: true }
     },
   )
-  app.get('/api/admin/email', { preHandler: admin }, async request =>
-    config.manyFamilies
-      ? {
-          many: true,
-          mail: !!config.mail,
-          email: (await one(platform, 'select email from families where id=$1', [request.family.id])).email,
-        }
-      : { many: false },
-  )
-  // Asks for the password, so a phone left open is not enough to take the family over.
-  app.put(
-    '/api/admin/email',
-    {
-      preHandler: admin,
-      config: {
-        rateLimit: {
-          max: 10,
-          timeWindow: '1 minute',
-          keyGenerator: request => `email ${request.cookies.session}`,
-        },
-      },
-      schema: body({ email: str(200, 0), password: str(200) }),
-    },
+  app.post(
+    '/api/admin/people/:id/minutes',
+    { preHandler: admin, schema: { ...params, ...body({ minutes: int(-1000, 1000), reason: str(60) }) } },
     async request => {
-      if (!config.manyFamilies) throw new Oops('Not found.', 404)
-      const { email, password } = input<{ email: string; password: string }>(request)
-      const { pass } = await one(pool, 'select pass from users where id=$1', [request.user.id])
-      if (!(await users.passwordOk(password, pass))) throw new Oops('That is not your password.', 403)
-      await setEmail(request.family, email)
+      const { minutes, reason } = input<{ minutes: number; reason: string }>(request)
+      await users.adjustMinutes(request.user.id, id(request), minutes, reason)
+      changed(0)
       return { ok: true }
     },
   )

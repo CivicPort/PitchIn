@@ -10,3 +10,6 @@ Raspberry Pi 27W USB-C Power Supply: The official one, with the plug for your co
 USB adapter for M.2 NVMe drives: It must take the short 2230 size. You use it once, to put the system on the drive.
 Ethernet cable: Optional. It can use Wi-Fi instead.
 Super glue gel: A few drops, for the jar. Keep it away from children.
+
+
+Demo123!@22

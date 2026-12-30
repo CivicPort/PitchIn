@@ -5,6 +5,7 @@ import { Err } from './parts.tsx'
 
 const kinds: Record<string, string> = {
   credit: 'Cash added',
+  adjust: 'Minutes changed',
   order: 'Trading',
   cancel: 'Order cancelled',
   close: 'Waiting orders returned',
@@ -116,7 +117,19 @@ function Lines() {
             {data.lines.map((t: any) => (
               <tr key={`${t.id} ${t.chores}`}>
                 <td>
-                  {t.chores && t.kind === 'credit' ? 'Minutes added' : kinds[t.kind]}
+                  {t.kind === 'adjust'
+                    ? t.amount > 0
+                      ? 'Minutes added'
+                      : 'Minutes taken away'
+                    : t.chores && t.kind === 'credit'
+                      ? 'Minutes added'
+                      : kinds[t.kind]}
+                  {t.note && (
+                    <small className="mute">
+                      <br />
+                      {t.note}, by {t.by}
+                    </small>
+                  )}
                   {t.title && (
                     <small className="mute">
                       <br />

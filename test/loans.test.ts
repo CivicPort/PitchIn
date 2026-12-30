@@ -28,6 +28,7 @@ import {
   setLoanTerms,
   takeBackRequest,
   turnBorrowing,
+  waitUntil,
 } from '../src/loans.ts'
 import { buyBond, cashInBond, myBonds, payEndedBonds, turnBonds } from '../src/bonds.ts'
 import { putInBank, savedBy, takeFromBank, turnBank } from '../src/bank.ts'
@@ -84,8 +85,9 @@ test('borrowing is off until a parent turns it on', async () => {
     late: 5,
     capped: false,
     collateral: false,
-    savings: 100,
+    savings: 105,
     shares: 150,
+    wait: 2,
   })
 })
 test('asking follows the terms, and takes nothing', async () => {
@@ -200,8 +202,8 @@ test('half of each chore pays it back, and never more than is owed', async () =>
 })
 test('paying early works in parts or all at once', async () => {
   const kid = await borrower(10, 9)
-  await assert.rejects(payLoan(kid, 5), /not have enough/)
-  await assert.rejects(payLoan(kid, null), /not have enough/)
+  await assert.rejects(payLoan(kid, 5), /not enough|not have enough/)
+  await assert.rejects(payLoan(kid, null), /not enough|not have enough/)
   await grant(pool, kid, 100 * USD, true)
   await payLoan(kid, 10)
   assert.equal(await owes(kid), 26)
@@ -386,13 +388,15 @@ test('a parent can forgive a loan, and turning borrowing off is gentle', async (
   await turnBorrowing(true)
   await growLoans()
   assert.equal(await owes(still), 23.5) // no interest for the time it was off
-  await setLoanTerms(pool, 50, 25, 10, 2, 0)
+  await setLoanTerms(pool, 50, 25, 10, 2, 0, 0)
   assert.equal((await loan(still)).rate, 10) // terms already agreed to stay
   await assert.rejects(askForLoan(asking, late, 45, 10), /at least 35/)
   assert.ok((await familyLoans(pool)).every(l => ['waiting', 'open'].includes(l.status)))
   await clean()
 })
 
+/** What everything they promised is worth now. */
+const lockedFor = (l: any) => l.pledges.reduce((sum: number, p: any) => sum + p.worth, 0)
 const isLate = (who: number) =>
   pool.query(`update loans set due_at=now()-interval '1 second' where user_id=$1 and status='open'`, [who])
 const saver = async (saved: number) => {
@@ -402,7 +406,7 @@ const saver = async (saved: number) => {
 }
 const saved = async (kid: number) => (await savedBy(pool, kid)) / USD
 const secured = async (kid: number, pledge: 'savings' | 'steady' | 'wild') => {
-  await askForLoan(kid, late, 45, 0, pledge)
+  await askForLoan(kid, late, 45, 0, [{ kind: pledge }])
   await decideLoan(mom, (await loan(kid)).id, true)
 }
 const setPrice = (fund: string, price: number) =>
@@ -432,24 +436,28 @@ const sharesWorth = async (kid: number) =>
   ).n / USD
 
 test('collateral is off until a parent turns it on', async () => {
-  await setLoanTerms(pool, 20, 10, 60, 4, 5)
+  await setLoanTerms(pool, 20, 10, 60, 4, 5, 0)
+  await setCover(pool, 100, 150)
   await turnBank(true)
   await turnFund(true)
   const kid = await saver(60)
   assert.deepEqual(await canPledge(pool, kid), [])
-  await assert.rejects(askForLoan(kid, late, 45, 0, 'savings'), /cannot promise/)
+  await assert.rejects(askForLoan(kid, late, 45, 0, [{ kind: 'savings' }]), /cannot promise/)
   await allowCollateral(pool, true)
   assert.deepEqual(
     (await canPledge(pool, kid)).map(p => [p.id, p.most]),
     [['savings', 60]],
   )
   await assert.rejects(askForLoan(kid, late, 45, 0), /at least 9/) // only a promise replaces the down payment
-  await assert.rejects(askForLoan(kid, late, 45, 0, 'wild'), /not have enough/)
-  await assert.rejects(askForLoan(await saver(44), late, 45, 0, 'savings'), /not have enough/)
+  await assert.rejects(askForLoan(kid, late, 45, 0, [{ kind: 'wild' }]), /not enough|not have enough/)
+  await assert.rejects(
+    askForLoan(await saver(44), late, 45, 0, [{ kind: 'savings' }]),
+    /not enough|not have enough/,
+  )
 })
 test('promised savings stay locked until the loan is paid', async () => {
   const kid = await saver(60)
-  await askForLoan(kid, late, 45, 0, 'savings')
+  await askForLoan(kid, late, 45, 0, [{ kind: 'savings' }])
   await takeFromBank(kid, 20) // nothing is locked before a parent says yes
   await assert.rejects(decideLoan(mom, (await loan(kid)).id, true), /no longer have/)
   await putInBank(kid, 20)
@@ -468,7 +476,7 @@ test('promised savings stay locked until the loan is paid', async () => {
 test('taking savings out at the moment of the yes cannot get around the lock', async () => {
   for (let i = 0; i < 8; i++) {
     const kid = await saver(45)
-    await askForLoan(kid, late, 45, 0, 'savings')
+    await askForLoan(kid, late, 45, 0, [{ kind: 'savings' }])
     const { id } = await loan(kid)
     const [yes, out] = await Promise.allSettled([decideLoan(mom, id, true), takeFromBank(kid, 45)])
     assert.equal([yes, out].filter(x => x.status === 'fulfilled').length, 1)
@@ -482,7 +490,14 @@ test('a late loan is paid from promised savings, and the rest is still owed', as
   await Promise.all([growLoans(), growLoans()])
   const l = await loan(kid)
   assert.deepEqual(
-    [l.status, l.owed / USD, l.pledge, l.pledge_paid / USD, await saved(kid), await minutes(kid)],
+    [
+      l.status,
+      l.owed / USD,
+      l.pledges[0]?.kind ?? null,
+      l.pledge_paid / USD,
+      await saved(kid),
+      await minutes(kid),
+    ],
     ['open', 5, null, 45, 15, 0], // 45 and the late fee of 5
   )
   await grant(pool, kid, 5 * USD, true)
@@ -504,7 +519,7 @@ test('promised shares cannot be sold, and are sold for a late loan', async () =>
     (await canPledge(pool, kid)).map(p => [p.id, p.most]),
     [['steady', 66]],
   )
-  await askForLoan(kid, late, 45, 0, 'steady')
+  await askForLoan(kid, late, 45, 0, [{ kind: 'steady' }])
   await sellFund(kid, 'steady', null) // already waiting when the parent says yes
   await decideLoan(mom, (await loan(kid)).id, true)
   await nextDay()
@@ -523,7 +538,7 @@ test('shares that lost their value do not cover the loan', async () => {
   const kid = await investor('wild', 70)
   await secured(kid, 'wild')
   await setPrice('wild', 400_000)
-  assert.equal((await loan(kid)).pledge_worth / USD, 27)
+  assert.equal(lockedFor(await loan(kid)) / USD, 27)
   await isLate(kid)
   await growLoans()
   const l = await loan(kid)
@@ -535,11 +550,11 @@ test('a parent sets how much collateral a loan needs', async () => {
   const [kid, late_one] = [await saver(60), await saver(90)]
   await setCover(pool, 125, 200)
   assert.equal((await canPledge(pool, kid))[0].most, 48)
-  await askForLoan(kid, late, 45, 0, 'savings')
+  await askForLoan(kid, late, 45, 0, [{ kind: 'savings' }])
   await setCover(pool, 300, 300) // too late for this one, which was asked for at 1.25
   await decideLoan(mom, (await loan(kid)).id, true)
-  assert.equal((await loan(kid)).pledge_worth / USD, 56.25)
-  await assert.rejects(askForLoan(late_one, late, 45, 0, 'savings'), /not have enough/)
+  assert.equal(lockedFor(await loan(kid)) / USD, 56.25)
+  await assert.rejects(askForLoan(late_one, late, 45, 0, [{ kind: 'savings' }]), /not enough|not have enough/)
   await setCover(pool, 125, 200)
   await secured(late_one, 'savings')
   await isLate(late_one)
@@ -549,12 +564,39 @@ test('a parent sets how much collateral a loan needs', async () => {
   const investing = await investor('wild', 100)
   assert.equal((await canPledge(pool, investing))[0].most, 50)
   await secured(investing, 'wild')
-  assert.equal((await loan(investing)).pledge_worth / USD, 90)
+  assert.equal(lockedFor(await loan(investing)) / USD, 90)
   await setPrice('wild', 500_000) // half its value is gone, and it still covers the loan
-  assert.equal((await loan(investing)).pledge_worth / USD, 45)
+  assert.equal(lockedFor(await loan(investing)) / USD, 45)
   assert.deepEqual([100, 125, 150, 200, 300].map(roomToFall), [0, 20, 33, 50, 66])
   for (const who of [kid, investing]) await forgiveLoan(mom, (await loan(who)).id)
   await setCover(pool, 100, 150)
+  await clean()
+})
+test('someone who paid late waits before borrowing again', async () => {
+  const [kid, good, let_off] = [await saver(200), await saver(200), await saver(200)]
+  await setLoanTerms(pool, 20, 10, 60, 4, 5, 3)
+  for (const who of [kid, good, let_off]) await secured(who, 'savings')
+  await grant(pool, good, 45 * USD, true)
+  await payLoan(good, null) // in time
+  await isLate(kid)
+  await isLate(let_off)
+  await forgiveLoan(mom, (await loan(let_off)).id) // forgiven, but late all the same
+  await growLoans()
+  assert.equal((await loan(kid)).status, 'open') // the late fee is left
+  await grant(pool, kid, 5 * USD, true)
+  await payLoan(kid, null)
+  assert.equal(await waitUntil(pool, good), null)
+  await askForLoan(good, late, 45, 0, [{ kind: 'savings' }])
+  for (const who of [kid, let_off]) {
+    const days = ((await waitUntil(pool, who))!.getTime() - Date.now()) / 86_400_000
+    assert.ok(days > 20.9 && days < 21.1, `${days} days`)
+    await assert.rejects(askForLoan(who, late, 45, 0, [{ kind: 'savings' }]), /was late/)
+  }
+  await pool.query(`update loans set ended_at=ended_at-interval '21 days' where user_id=$1`, [kid])
+  assert.equal(await waitUntil(pool, kid), null)
+  await askForLoan(kid, late, 45, 0, [{ kind: 'savings' }])
+  await setLoanTerms(pool, 20, 10, 60, 4, 5, 0) // a parent ends the wait
+  await askForLoan(let_off, late, 45, 0, [{ kind: 'savings' }])
   await clean()
 })
 const bondOf = async (kid: number) => (await myBonds(pool, kid)).list[0]
@@ -564,7 +606,7 @@ const bondHolder = async (minutes: number, borrow = true) => {
   await buyBond(kid, 1, minutes)
   const { id } = await bondOf(kid)
   if (borrow) {
-    await askForLoan(kid, late, 45, 0, 'bond', id)
+    await askForLoan(kid, late, 45, 0, [{ kind: 'bond', bond: id }])
     await decideLoan(mom, (await loan(kid)).id, true)
   }
   return { kid, id }
@@ -582,12 +624,18 @@ test('a promised bond cannot be cashed in until the loan is paid', async () => {
     (await canPledge(pool, kid)).map(p => [p.id, p.most]),
     [['bond', 60]],
   )
-  await assert.rejects(askForLoan(small.kid, late, 45, 0, 'bond', small.id), /not have enough/)
-  await assert.rejects(askForLoan(small.kid, late, 45, 0, 'bond', id), /not have enough/) // someone else's
-  await assert.rejects(askForLoan(kid, late, 45, 0, 'bond'), /not have enough/)
-  await askForLoan(kid, late, 45, 0, 'bond', id)
+  await assert.rejects(
+    askForLoan(small.kid, late, 45, 0, [{ kind: 'bond', bond: small.id }]),
+    /not enough|not have enough/,
+  )
+  await assert.rejects(
+    askForLoan(small.kid, late, 45, 0, [{ kind: 'bond', bond: id }]),
+    /not enough|not have enough/,
+  ) // someone else's
+  await assert.rejects(askForLoan(kid, late, 45, 0, [{ kind: 'bond' }]), /not enough|not have enough/)
+  await askForLoan(kid, late, 45, 0, [{ kind: 'bond', bond: id }])
   await decideLoan(mom, (await loan(kid)).id, true)
-  assert.deepEqual([(await loan(kid)).pledge_worth / USD, (await bondOf(kid)).promised], [60, true])
+  assert.deepEqual([lockedFor(await loan(kid)) / USD, (await bondOf(kid)).promised], [60, true])
   await assert.rejects(cashInBond(kid, id), /promised/)
   await grant(pool, kid, 45 * USD, true)
   await payLoan(kid, null)
@@ -595,7 +643,7 @@ test('a promised bond cannot be cashed in until the loan is paid', async () => {
   assert.equal(await minutes(kid), 60)
   for (let i = 0; i < 8; i++) {
     const racer = await bondHolder(45, false)
-    await askForLoan(racer.kid, late, 45, 0, 'bond', racer.id)
+    await askForLoan(racer.kid, late, 45, 0, [{ kind: 'bond', bond: racer.id }])
     const l = await loan(racer.kid)
     assert.equal(await wins([decideLoan(mom, l.id, true), cashInBond(racer.kid, racer.id)]), 1)
   }
@@ -617,7 +665,7 @@ test('a promised bond that ends moves what the loan needs to savings, still lock
   await assert.rejects(cashInBond(kid, id), /promised/)
   await Promise.all([payEndedBonds(), payEndedBonds(), payLoan(kid, 1).catch(() => {})])
   const l = await loan(kid)
-  assert.deepEqual([l.pledge, l.pledge_worth / USD, await saved(kid)], ['savings', 45, 45])
+  assert.deepEqual([l.pledges[0]?.kind ?? null, lockedFor(l) / USD, await saved(kid)], ['savings', 45, 45])
   const paidOne = (45 * USD - l.owed) / USD
   assert.equal(await minutes(kid), pays / USD - 45 - paidOne)
   await assert.rejects(takeFromBank(kid, 1), /promised/)
@@ -635,7 +683,7 @@ test('a promised bond that ends moves what the loan needs to savings, still lock
 test('turning bonds off gives a promised one back', async () => {
   const { kid } = await bondHolder(60)
   await turnBonds(false)
-  assert.deepEqual([(await loan(kid)).pledge, await owes(kid)], [null, 45])
+  assert.deepEqual([(await loan(kid)).pledges[0]?.kind ?? null, await owes(kid)], [null, 45])
   assert.ok((await minutes(kid)) >= 60)
   await clean()
 })
@@ -644,10 +692,89 @@ test('turning the funds or the Bank off gives back what was promised', async () 
   await secured(kid, 'steady')
   await secured(other, 'savings')
   await Promise.all([turnFund(false), payLoan(kid, 1).catch(() => {}), growLoans()])
-  assert.deepEqual([(await loan(kid)).pledge, await sharesWorth(kid)], [null, 0])
-  assert.equal((await loan(other)).pledge, 'savings')
+  assert.deepEqual([(await loan(kid)).pledges[0]?.kind ?? null, await sharesWorth(kid)], [null, 0])
+  assert.equal((await loan(other)).pledges[0]?.kind ?? null, 'savings')
   await turnBank(false)
-  assert.deepEqual([(await loan(other)).pledge, await saved(other), await minutes(other)], [null, 0, 50])
+  assert.deepEqual(
+    [(await loan(other)).pledges[0]?.kind ?? null, await saved(other), await minutes(other)],
+    [null, 0, 50],
+  )
   assert.equal(await owes(other), 45)
+  await clean()
+})
+
+test('a loan can be covered by several things at once', async () => {
+  await turnBank(true)
+  await turnBonds(true)
+  await turnFund(true)
+  await setPrice('wild', 1_000_000)
+  await setPrice('steady', 1_000_000)
+  const mixed = async () => {
+    const kid = await person(0, 75)
+    await putInBank(kid, 15)
+    await buyBond(kid, 1, 10)
+    await buyBond(kid, 1, 5)
+    await buyFund(kid, 'wild', 45)
+    await nextDay()
+    const bonds = (await myBonds(pool, kid)).list.map(b => ({ kind: 'bond' as const, bond: b.id as number }))
+    return { kid, bonds, all: [{ kind: 'wild' as const }, { kind: 'savings' as const }, ...bonds] }
+  }
+  const { kid, bonds, all: everything } = await mixed()
+  await assert.rejects(askForLoan(kid, late, 45, 0, bonds), /not enough/)
+  await assert.rejects(
+    askForLoan(kid, late, 45, 0, [bonds[0], bonds[0], bonds[0], bonds[0], bonds[0]]),
+    /not enough/,
+  )
+  await askForLoan(kid, late, 45, 0, everything)
+  await decideLoan(mom, (await loan(kid)).id, true)
+  // Both bonds and all savings stand for 30, so 1.5 times the last 15 is locked in the fund.
+  assert.deepEqual(
+    (await loan(kid)).pledges.map((p: any) => [p.kind, p.worth / USD]),
+    [
+      ['bond', 10],
+      ['bond', 5],
+      ['savings', 15],
+      ['wild', 22.5],
+    ],
+  )
+  await assert.rejects(takeFromBank(kid, 1), /promised/)
+  await assert.rejects(cashInBond(kid, bonds[1].bond), /promised/)
+  await sellFund(kid, 'wild', null)
+  await nextDay()
+  assert.deepEqual([await sharesWorth(kid), await minutes(kid)], [22.5, 22.5])
+
+  // The small bond ends first, so its part joins the savings.
+  const small = (await myBonds(pool, kid)).list.find(b => b.amount === 5 * USD)
+  await endBond(small.id)
+  await payEndedBonds()
+  assert.deepEqual((await loan(kid)).pledges.map((p: any) => [p.kind, p.worth / USD]).sort(), [
+    ['bond', 10],
+    ['savings', 20],
+    ['wild', 22.5],
+  ])
+  // Late: 50 is owed. Savings pay 20, the fund 22.5 and the bond the last 7.5. The rest of the bond is theirs.
+  const before = await minutes(kid)
+  await isLate(kid)
+  await Promise.all([growLoans(), growLoans()])
+  const l = await loan(kid)
+  assert.deepEqual(
+    [l.status, l.pledge_paid / USD, await saved(kid), await sharesWorth(kid)],
+    ['paid', 50, 0, 0],
+  )
+  assert.equal((await minutes(kid)) - before, 2.5)
+
+  // With most of it paid, savings are enough, and the bonds are left alone.
+  const nearly = await mixed()
+  await askForLoan(nearly.kid, late, 45, 0, nearly.all)
+  await decideLoan(mom, (await loan(nearly.kid)).id, true)
+  await grant(pool, nearly.kid, 40 * USD, true)
+  await payLoan(nearly.kid, 40)
+  await isLate(nearly.kid)
+  await growLoans()
+  assert.deepEqual([(await loan(nearly.kid)).status, await saved(nearly.kid)], ['paid', 5])
+  assert.deepEqual(
+    (await myBonds(pool, nearly.kid)).list.map(b => b.promised),
+    [false, false],
+  )
   await clean()
 })

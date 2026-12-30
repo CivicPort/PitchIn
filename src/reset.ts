@@ -3,7 +3,8 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { config } from './config.ts'
 import { inFamily, one, Oops, platform, pool, tx, type Family } from './db.ts'
-import { familyByName, HOME, tidyEmail } from './families.ts'
+import { emailOf, parentWith, saveEmail } from './emails.ts'
+import { familyByName, familyOfPerson, HOME, tidyEmail } from './families.ts'
 import { sendLater } from './mail.ts'
 import { checkPassword, hashPassword, startSession } from './users.ts'
 
@@ -23,16 +24,21 @@ const newLink = (user: number, familyName: string, most = Infinity) =>
     return `${config.mail?.link ?? ''}/#/reset/${familyName}/${code}`
   })
 
-const PARENT = `role='admin' and not is_bot`
-/** Only ever goes to the address the family gave, whoever asks. */
+/** Only ever goes to the parent's own address, whoever asks. A parent who has none yet uses the family's. */
 export async function mailLink(family: Family, find: { name: string } | { id: number }) {
-  const { name, email } = await one(platform, 'select name, email from families where id=$1', [family.id])
-  if (!config.mail || !email) return false
+  if (!config.mail) return false
+  const { name, email: shared } = await one(platform, 'select name, email from families where id=$1', [
+    family.id,
+  ])
   return inFamily(family, async () => {
     const parent = await ('id' in find
-      ? one(pool, `select id, name from users where id=$1 and ${PARENT}`, [find.id])
-      : one(pool, `select id, name from users where lower(name)=lower($1) and ${PARENT}`, [find.name.trim()]))
-    const link = parent && (await newLink(parent.id, name, MOST))
+      ? one(pool, 'select id, name, role from users where id=$1 and not is_bot', [find.id])
+      : one(pool, 'select id, name, role from users where lower(name)=lower($1) and not is_bot', [
+          find.name.trim(),
+        ]))
+    if (!parent) return false
+    const email = (await emailOf(family, parent.id)) ?? (parent.role === 'admin' ? shared : null)
+    const link = email && (await newLink(parent.id, name, MOST))
     if (!link) return false
     sendLater(email, 'Choose a new Pitch In password', [
       `Someone asked for a new password for ${parent.name} in the family ${name}. To choose one, open this link within an hour:`,
@@ -43,9 +49,15 @@ export async function mailLink(family: Family, find: { name: string } | { id: nu
   })
 }
 /** Says nothing about whether the family or the name exists, and does not take longer when they do. */
-export function forgot(familyName: string, name: string) {
+export function forgot(familyName: string | undefined, name: string) {
   const work = async () => {
-    const family = config.mail && (await familyByName(familyName))
+    if (!config.mail) return
+    if (config.manyFamilies && name.includes('@')) {
+      const parent = await parentWith(name)
+      if (parent) await mailLink(parent.family, { id: parent.user })
+      return
+    }
+    const family = await (familyName?.trim() ? familyByName(familyName) : familyOfPerson(name))
     if (family) await mailLink(family, { name })
   }
   work().catch(e => console.error('a password link could not be made:', e.message))
@@ -84,23 +96,38 @@ export async function setPassword(user: number, password: string) {
   })
 }
 
-/** Links sent to the old address stop working, and it is told. */
+const tellOld = (old: string | null | undefined, whose: string) => {
+  if (old && config.mail)
+    sendLater(old, 'Your Pitch In email address changed', [
+      `Password links for ${whose} no longer come to this address.`,
+      'If you did not expect this, log in and check Your settings.',
+    ])
+}
+/** A parent changes their own. Links sent to the old address stop working, and it is told. */
+export async function changeOwnEmail(family: Family, user: { id: number; name: string }, typed: string) {
+  const email = tidyEmail(typed)
+  const old = await emailOf(family, user.id)
+  if ((old ?? null) === email) return
+  await saveEmail(family, user.id, email, true)
+  await pool.query('delete from resets where user_id=$1', [user.id])
+  tellOld(old, user.name)
+}
+/** The super admin changes the family's address. If it was also a parent's own, theirs changes too, so they can get in. */
 export async function setEmail(family: Family, typed: string) {
   const email = tidyEmail(typed)
-  const old = await one(
-    platform,
-    `update families f set email=$2 from (select id, email from families where id=$1 for update) o
-      where f.id=o.id returning o.email, f.name`,
-    [family.id, email],
-  )
+  const old = await one(platform, 'select name, email from families where id=$1', [family.id])
   if (!old) throw new Oops('Family not found.', 404)
   if (old.email === email) return false
+  const owner =
+    old.email &&
+    (await one(platform, 'select user_id from parent_emails where family_id=$1 and email=lower($2)', [
+      family.id,
+      old.email,
+    ]))
+  if (owner) await saveEmail(family, owner.user_id, email, true)
+  await platform.query('update families set email=$2 where id=$1', [family.id, email])
   await inFamily(family, () => pool.query('delete from resets'))
-  if (old.email && config.mail)
-    sendLater(old.email, 'Your Pitch In email address changed', [
-      `Password links for the family ${old.name} no longer come to this address.`,
-      'If you did not expect this, log in and check House, Settings.',
-    ])
+  tellOld(old.email, `the family ${old.name}`)
   return true
 }
 

@@ -1,0 +1,12 @@
+# Other addresses, such as www or an old one, go to the main one. Without any, this answers to a name nobody can have.
+{$ALSO:http://none.invalid} {
+	redir https://{$SITE}{uri} permanent
+}
+{$SITE} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy app:3000 {
+		# While an update restarts the app, people wait a moment instead of seeing an error.
+		lb_try_duration 45s
+	}
+}

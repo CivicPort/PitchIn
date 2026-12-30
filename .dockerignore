@@ -9,3 +9,7 @@ chart
 .env
 simple.env*
 mail.env
+server.env*
+backup.env
+deploy
+deploy.env

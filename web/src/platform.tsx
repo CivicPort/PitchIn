@@ -1,6 +1,7 @@
 // The super admin's page, at /platform. It is built apart from the family app and shares only its look.
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { Menu } from './menu.tsx'
 import { api, useAction, useRoute, when } from './lib.ts'
 import { Err, Field, Switch } from './parts.tsx'
 import { Users } from './platform-users.tsx'
@@ -16,7 +17,6 @@ const STATUS: Record<string, string> = {
 }
 const date = (d: string) =>
   new Date(d).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
-const people = (n: number) => (n === 1 ? '1 person' : `${n} people`)
 
 const PAGES = [
   ['/', 'Families'],
@@ -74,13 +74,19 @@ function Page() {
       <header>
         <div className="bar">
           <span className="logo">Pitch In</span>
-          <nav>
+          <Menu
+            logOut={() =>
+              void api('/platform/logout', {})
+                .catch(() => {})
+                .then(reload)
+            }
+          >
             {PAGES.map(([path, title]) => (
               <a key={path} href={`#${path}`} aria-current={path === page ? 'page' : undefined}>
                 {title}
               </a>
             ))}
-          </nav>
+          </Menu>
           <span className="bal">Super admin</span>
         </div>
       </header>
@@ -94,6 +100,7 @@ function Page() {
             <div className="cols even">
               <SignUps on={data.signups} reload={reload} />
               <Mail mail={data.mail} />
+              <Market market={data.market} reload={reload} />
             </div>
           </>
         ) : page === '/log' ? (
@@ -105,19 +112,7 @@ function Page() {
           </>
         )}
       </main>
-      <footer>
-        Signed in as {data.admin}.{' '}
-        <button
-          className="link"
-          onClick={() =>
-            void api('/platform/logout', {})
-              .catch(() => {})
-              .then(reload)
-          }
-        >
-          Log out
-        </button>
-      </footer>
+      <footer>Signed in as {data.admin}.</footer>
     </>
   )
 }
@@ -222,8 +217,8 @@ function Families({ families, reload }: { families: any[]; reload: () => Promise
                 value={find}
                 onChange={e => setFind(e.target.value)}
               />
-              <select aria-label="Status" value={only} onChange={e => setOnly(e.target.value)}>
-                <option value="">Any status</option>
+              <select aria-label="License" value={only} onChange={e => setOnly(e.target.value)}>
+                <option value="">Any license</option>
                 {Object.entries(STATUS).map(([s, t]) => (
                   <option key={s} value={s}>
                     {t}
@@ -233,10 +228,29 @@ function Families({ families, reload }: { families: any[]; reload: () => Promise
             </div>
           )}
           <div className="card">
-            {shown.map(f => (
-              <FamilyRow key={f.id} family={f} reload={reload} />
-            ))}
-            {!shown.length && <p className="padded">No family matches.</p>}
+            {shown.length > 0 ? (
+              <table className="families">
+                <thead>
+                  <tr>
+                    <th>Family</th>
+                    <th className="wide">Email</th>
+                    <th>License</th>
+                    <th>Trial ends</th>
+                    <th className="wide">Signed up</th>
+                    <th>
+                      <span className="sr">Edit</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map(f => (
+                    <FamilyRow key={f.id} family={f} reload={reload} />
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p className="padded">No family matches.</p>
+            )}
           </div>
         </>
       )}
@@ -244,39 +258,64 @@ function Families({ families, reload }: { families: any[]; reload: () => Promise
   )
 }
 
+/** One line of the table. Edit opens the forms in a line of their own below it. */
 function FamilyRow({ family: f, reload }: { family: any; reload: () => Promise<void> }) {
+  const [open, setOpen] = useState(false)
   const state = stateOf(f)
   const left = f.trial_ends_at ? Math.floor((Date.parse(f.trial_ends_at) - Date.now()) / DAY) : 0
   return (
-    <details className="fam">
-      <summary>
-        <span>
+    <Fragment>
+      <tr className={open ? 'opened' : undefined}>
+        <td>
           <b>{f.name}</b>
-          <small>
-            {people(f.people)}, signed up {date(f.created_at)}
-            {f.status === 'trial' && (
-              <>
-                <br />
-                {state === 'ended'
-                  ? `Trial ended ${date(f.trial_ends_at)}`
-                  : f.trial_ends_at
-                    ? `Trial ends ${date(f.trial_ends_at)}, ${left < 1 ? 'less than a day' : left === 1 ? '1 day' : `${left} days`} left`
-                    : 'Trial has no end date'}
-              </>
-            )}
-          </small>
-        </span>
-        <span className={`state ${state}`}>{STATUS[state]}</span>
-      </summary>
-      <div className="famedit">
-        <div className="pair">
-          <StatusForm key={f.status + f.note + f.trial_ends_at} family={f} reload={reload} />
-          <EmailForm key={f.email} family={f} reload={reload} />
-        </div>
-        {f.people === 0 && <SetupCode family={f} />}
-        {!f.first && <Delete family={f} reload={reload} />}
-      </div>
-    </details>
+        </td>
+        <td className="wide">{f.email ?? <span className="mute">None</span>}</td>
+        <td>
+          <span className={`state ${state}`}>{STATUS[state]}</span>
+        </td>
+        <td className="nw">
+          {f.status !== 'trial' ? (
+            <span className="mute">–</span>
+          ) : f.trial_ends_at ? (
+            <>
+              {date(f.trial_ends_at)}
+              {state === 'trial' && (
+                <small>
+                  {left < 1 ? 'Less than a day' : left === 1 ? '1 day left' : `${left} days left`}
+                </small>
+              )}
+            </>
+          ) : (
+            <span className="mute">No end</span>
+          )}
+        </td>
+        <td className="wide nw">{date(f.created_at)}</td>
+        <td>
+          <button
+            className="link"
+            aria-expanded={open}
+            aria-label={`${open ? 'Close' : 'Edit'} ${f.name}`}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? 'Close' : 'Edit'}
+          </button>
+        </td>
+      </tr>
+      {open && (
+        <tr className="editing">
+          <td colSpan={6}>
+            <div className="famedit">
+              <div className="pair">
+                <StatusForm key={f.status + f.note + f.trial_ends_at} family={f} reload={reload} />
+                <EmailForm key={f.email} family={f} reload={reload} />
+              </div>
+              {!f.started && <SetupCode family={f} />}
+              {!f.first && <Delete family={f} reload={reload} />}
+            </div>
+          </td>
+        </tr>
+      )}
+    </Fragment>
   )
 }
 
@@ -294,7 +333,10 @@ function EmailForm({ family: f, reload }: { family: any; reload: () => Promise<v
         })
       }}
     >
-      <Field label="Parent's email" hint="Password links go here, so be sure it is really theirs">
+      <Field
+        label="Parent's email"
+        hint="They log in and get password links with it, so be sure it is really theirs"
+      >
         <input type="email" value={email} maxLength={200} onChange={e => setEmail(e.target.value)} />
       </Field>
       <Err>{action.error}</Err>
@@ -328,7 +370,7 @@ function StatusForm({ family: f, reload }: { family: any; reload: () => Promise<
         })
       }}
     >
-      <Field label="Status">
+      <Field label="License">
         <select value={status} onChange={e => setStatus(e.target.value)}>
           {Object.entries(STATUS)
             .filter(([s]) => s !== 'ended') // that follows from the date
@@ -500,10 +542,13 @@ function AddFamily({ reload, close }: { reload: () => Promise<void>; close: () =
         }}
       >
         <div className="pair">
-          <Field label="Family name" hint="Everyone types it to log in, like smith-home">
+          <Field label="Family name" hint="Like smith-home. People type it when they join">
             <input name="name" required autoFocus maxLength={40} autoCapitalize="none" spellCheck={false} />
           </Field>
-          <Field label="Parent's email" hint="Optional, for password links">
+          <Field
+            label="Parent's email"
+            hint="Optional. Password links go here until a parent adds their own."
+          >
             <input name="email" type="email" maxLength={200} />
           </Field>
         </div>
@@ -582,6 +627,69 @@ function Mail({ mail }: { mail: { from: string; link: string } | null }) {
           <code>mail.env.example</code> to <code>mail.env</code>, fill it in, and run <code>make up</code>.
         </p>
       )}
+    </Panel>
+  )
+}
+
+/** One key for every family that follows the real market. It is never shown again after it is saved. */
+function Market({ market, reload }: { market: any; reload: () => Promise<void> }) {
+  const action = useAction()
+  const [key, setKey] = useState('')
+  const save = (next: string) =>
+    void action.run(async () => {
+      await api('/platform/market-key', { key: next }, 'PUT')
+      setKey('')
+      await reload()
+    })
+  return (
+    <Panel title="Real market">
+      <form
+        noValidate
+        onSubmit={e => {
+          e.preventDefault()
+          save(key.trim())
+        }}
+      >
+        <p>
+          Families can let their funds follow the S&amp;P 500. They all share one{' '}
+          <a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noreferrer">
+            Alpha Vantage
+          </a>{' '}
+          key, which looks up prices at most every 4 hours. Its free keys are for personal use, so ask Alpha
+          Vantage for permission before you offer this to other families.
+        </p>
+        <p role="status">
+          {!market.ready
+            ? 'No key yet, so families only have made-up prices.'
+            : market.trouble ||
+              (market.lookedAt
+                ? `Working. Last looked ${when(market.lookedAt)}.`
+                : 'The key is saved. It is tried when a family follows the real market.')}
+        </p>
+        <Field label={market.ready ? 'New key' : 'Key'}>
+          <input value={key} autoComplete="off" spellCheck={false} onChange={e => setKey(e.target.value)} />
+        </Field>
+        <Err>{action.error}</Err>
+        <div className="btns">
+          <button className="b alt" disabled={action.busy || !/^[A-Za-z0-9]{8,64}$/.test(key.trim())}>
+            Save key
+          </button>
+          {market.ready && (
+            <button
+              type="button"
+              className="b alt"
+              disabled={action.busy}
+              onClick={() =>
+                confirm(
+                  'Remove the key? Families that follow the real market keep the prices they have now.',
+                ) && save('')
+              }
+            >
+              Remove
+            </button>
+          )}
+        </div>
+      </form>
     </Panel>
   )
 }

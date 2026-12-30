@@ -1,5 +1,6 @@
 import { Fragment, useState } from 'react'
 import { amt, api, day, mins, USD, useAction } from './lib.ts'
+import { shareOut, standsFor } from '../../src/collateral.ts'
 import { leastDown, owedAfter, roomToFall } from './loan-math.ts'
 import { Err, Field } from './parts.tsx'
 
@@ -20,14 +21,15 @@ export function Borrow({
   close: () => void
 }) {
   const action = useAction()
-  const [promise, setPromise] = useState('') // what they promise, or nothing for a down payment
-  const pledge = terms.pledges.find((p: any) => keyOf(p) === promise)
-  const least = leastDown(reward.minutes, terms, !!pledge)
-  const most = Math.min(reward.minutes - least, pledge?.most ?? Infinity)
+  const [promised, setPromised] = useState<string[]>([]) // what they promise, or nothing for a down payment
+  const pledges: any[] = terms.pledges.filter((p: any) => promised.includes(keyOf(p)))
+  const covered = Math.floor(pledges.reduce((sum, p) => sum + standsFor(p), 0) / USD)
+  const least = leastDown(reward.minutes, terms, pledges.length > 0)
+  const most = Math.min(reward.minutes - least, pledges.length ? covered : Infinity)
   const needed = Math.max(1, reward.minutes - Math.floor(have)) // what they are short
   const enough = have >= reward.minutes
   const [changed, setTyped] = useState<string>()
-  const typed = changed ?? String(enough || pledge ? most : Math.min(needed, most))
+  const typed = changed ?? String(enough || pledges.length ? most : Math.min(needed, most))
   const possible = most >= needed
   if (!possible && !terms.pledges.length)
     return (
@@ -40,8 +42,27 @@ export function Borrow({
         </button>
       </div>
     )
-  const borrowed = /^\d+$/.test(typed.trim()) ? +typed : NaN
-  const fine = borrowed >= needed && borrowed <= most
+  const asked = /^\d+$/.test(typed.trim()) ? +typed : NaN
+  const fine = asked >= needed && asked <= most
+  // A number that is too big or too small keeps the closest one on screen, and says why.
+  const borrowed = asked < needed ? needed : fine ? asked : most
+  const problem = fine
+    ? ''
+    : Number.isNaN(asked)
+      ? 'Type a whole number.'
+      : asked < needed
+        ? `Borrow at least ${needed}${needed > 1 ? ', because that is what you are short' : ''}.`
+        : `The most you can borrow is ${most}, because ${
+            most === reward.minutes
+              ? 'that is the whole price'
+              : pledges.length && most === covered
+                ? 'that is all your promise covers'
+                : most === terms.most
+                  ? 'a parent set that limit'
+                  : `you have to put in ${least} of your own`
+          }.`
+  const { used } = shareOut<any>(possible ? borrowed * USD : 0, pledges)
+  const fund = used.find(p => !p.bond && p.id !== 'savings')
   const owed = (weeks: number) => owedAfter(borrowed, terms.interest, weeks, terms.capped)
   const range = needed === most ? `${needed}` : `${needed} to ${most}`
   return (
@@ -51,13 +72,12 @@ export function Borrow({
       onSubmit={e => {
         e.preventDefault()
         void action.run(async () => {
-          if (!fine) throw new Error(`You can borrow ${range} minutes for this.`)
+          if (!fine) throw new Error(problem)
           await api('/loans', {
             rewardId: reward.id,
             minutes: reward.minutes,
             down: reward.minutes - borrowed,
-            ...(pledge && { pledge: pledge.id }),
-            ...(pledge?.bond && { bond: pledge.bond }),
+            ...(pledges.length && { pledges: used.map(p => ({ kind: p.id, bond: p.bond })) }),
           })
           await done()
           close()
@@ -65,28 +85,37 @@ export function Borrow({
       }}
     >
       {terms.pledges.length > 0 && (
-        <Field label="What do you put up for it?">
-          <select
-            value={promise}
-            onChange={e => {
-              setPromise(e.target.value)
-              setTyped(undefined)
-            }}
-          >
-            <option value="">Some of my minutes now</option>
-            {terms.pledges.map((p: any) => (
-              <option key={keyOf(p)} value={keyOf(p)}>
-                Promise my {p.name} ({amt(p.worth, true)}
-                {p.bond && `, ends ${day(p.ends_at)}`})
-              </option>
-            ))}
-          </select>
-        </Field>
+        <fieldset className="promises">
+          <legend>What do you promise for it?</legend>
+          <span className="hint">
+            Tick one or more. If you are late, they pay the loan. Or tick none and put in some of your minutes
+            now.
+          </span>
+          {terms.pledges.map((p: any) => (
+            <label key={keyOf(p)}>
+              <input
+                type="checkbox"
+                checked={promised.includes(keyOf(p))}
+                onChange={e => {
+                  setPromised(
+                    e.target.checked ? [...promised, keyOf(p)] : promised.filter(k => k !== keyOf(p)),
+                  )
+                  setTyped(undefined)
+                }}
+              />
+              <span>
+                My {p.name}
+                {p.bond && <small>Ends {day(p.ends_at)}</small>}
+              </span>
+              <b>{amt(p.worth, true)}</b>
+            </label>
+          ))}
+        </fieldset>
       )}
       {!possible && (
         <p>
-          {pledge
-            ? `Your ${pledge.name} can cover a loan of ${mins(pledge.most)}. That is not enough for this one.`
+          {pledges.length
+            ? `That covers a loan of ${mins(covered)}, and you need to borrow at least ${needed}. Tick more to add to it.`
             : `To borrow this way, you need ${mins(least)} of your own first. You have ${amt(have * USD, true)}.`}
         </p>
       )}
@@ -98,7 +127,12 @@ export function Borrow({
           <input inputMode="numeric" value={typed} onChange={e => setTyped(e.target.value)} />
         </Field>
       )}
-      {fine && (
+      {problem && possible && (
+        <p className="late" role="status">
+          {problem} {`Here is what ${borrowed} would cost.`}
+        </p>
+      )}
+      {possible && (
         <>
           <p>
             {borrowed < reward.minutes ? (
@@ -112,25 +146,26 @@ export function Borrow({
               </>
             )}
           </p>
-          {pledge && (
-            <p>
-              {pledge.bond ? (
-                <>
-                  Your whole bond of <b>{amt(pledge.worth, true)}</b> stays locked
-                </>
-              ) : (
-                <>
-                  <b>{mins(Math.ceil((borrowed * pledge.cover) / 100))}</b> of your {pledge.name} stay locked
-                </>
-              )}{' '}
-              until you have paid. That is called <b>collateral</b>. If you are late, it pays the loan.
-              {pledge.bond && ' Then you lose the growth it would have made.'}
-              {pledge.id !== 'savings' &&
-                !pledge.bond &&
-                (roomToFall(pledge.cover) > 0
-                  ? ` If the fund falls more than ${roomToFall(pledge.cover)}%, it no longer covers what you borrow, and you still owe the rest.`
-                  : ' If the fund falls at all, it no longer covers what you borrow, and you still owe the rest.')}
-            </p>
+          {used.length > 0 && (
+            <>
+              <h3>Locked until you have paid</h3>
+              <dl className="loancosts">
+                {used.map(p => (
+                  <div key={keyOf(p)}>
+                    <dt>{p.bond ? 'Your whole bond' : `Your ${p.name}`}</dt>
+                    <dd>{amt(p.locks, true)}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p>
+                This is called <b>collateral</b>. If you are late, it pays the loan.
+                {used.some(p => p.bond) && ' A bond is used last, and then loses its growth.'}
+                {fund &&
+                  (roomToFall(fund.cover) > 0
+                    ? ` If a fund falls more than ${roomToFall(fund.cover)}%, it no longer covers its part, and you still owe the rest.`
+                    : ' If a fund falls at all, it no longer covers its part, and you still owe the rest.')}
+              </p>
+            </>
           )}
           <h3>What you pay back</h3>
           <dl className="loancosts">
@@ -160,6 +195,8 @@ export function Borrow({
             <b>Pay it all back in {terms.weeks === 1 ? '1 week' : `${terms.weeks} weeks`}.</b> If you are late
             {terms.late > 0 && `, you owe ${mins(terms.late)} more and`} all your chore minutes go to the
             loan. No rewards or bets until it is paid.
+            {terms.wait > 0 &&
+              ` After that, you cannot borrow again for ${terms.wait === 1 ? '1 week' : `${terms.wait} weeks`}.`}
           </p>
         </>
       )}
@@ -217,11 +254,17 @@ function WorthIt({ terms, enough }: { terms: any; enough: boolean }) {
 
 const PROMISED: Record<string, string> = {
   savings: 'savings',
-  bond: 'bond',
-  steady: 'Steady fund',
-  market: 'Market fund',
-  wild: 'Wild fund',
+  steady: 'the Steady fund',
+  market: 'the Market fund',
+  wild: 'the Wild fund',
 }
+/** Like: 60 min in a bond, 12 min of savings and 9 min of the Wild fund. */
+const listed = (pledges: any[]) =>
+  new Intl.ListFormat('en').format(
+    pledges.map(p =>
+      p.kind === 'bond' ? `a bond of ${amt(p.worth, true)}` : `${amt(p.worth, true)} of ${PROMISED[p.kind]}`,
+    ),
+  )
 /** Someone's own loan: waiting, being paid back, or just ended. */
 export function MyLoan({ loan, have, done }: { loan: any; have: number; done: () => Promise<void> }) {
   const action = useAction()
@@ -239,7 +282,7 @@ export function MyLoan({ loan, have, done }: { loan: any; have: number; done: ()
         <p>
           You asked to borrow {mins(loan.borrowed)} for {loan.reward}.
           {loan.down > 0 && ` If they say yes, you put in ${mins(loan.down)}.`}
-          {loan.pledge && ` You promise your ${PROMISED[loan.pledge]}.`}
+          {loan.pledges.length > 0 && ` You promise ${listed(loan.pledges)}.`}
         </p>
         <Err>{action.error}</Err>
         <button
@@ -275,6 +318,7 @@ export function MyLoan({ loan, have, done }: { loan: any; have: number; done: ()
       </section>
     )
   const all = loan.owed + loan.paid
+  const locked = loan.pledges.reduce((sum: number, p: any) => sum + p.worth, 0)
   return (
     <section className="card panel loan">
       <h2>
@@ -297,20 +341,10 @@ export function MyLoan({ loan, have, done }: { loan: any; have: number; done: ()
         {loan.fee > 0 && `, plus a late fee of ${amt(loan.fee, true)}`}.
         {loan.reduced > 0 && ` A parent took ${amt(loan.reduced, true)} off.`}
       </p>
-      {loan.pledge && (
+      {locked > 0 && (
         <p>
-          {loan.pledge === 'bond' ? (
-            <>
-              Your bond of <b>{amt(loan.pledge_worth, true)}</b>
-            </>
-          ) : (
-            <>
-              <b>{amt(loan.pledge_worth, true)}</b> of your {PROMISED[loan.pledge]}
-            </>
-          )}{' '}
-          is locked until you have paid.
-          {loan.pledge_worth < loan.owed &&
-            ' That is less than you owe now, so it would not cover the whole loan.'}
+          Locked until you have paid: <b>{listed(loan.pledges)}</b>.
+          {locked < loan.owed && ' That is less than you owe now, so it would not cover the whole loan.'}
         </p>
       )}
       {loan.pledge_paid > 0 && (
@@ -378,8 +412,8 @@ export function LoanToDecide({ loan, me, reload }: { loan: any; me: number; relo
       </p>
       <p className="mute">
         It costs {mins(loan.price)}. {loan.down > 0 && `They put in ${loan.down}. `}
-        {loan.pledge &&
-          `They promise ${loan.pledge === 'bond' ? 'a whole bond' : `${mins(Math.ceil((loan.borrowed * loan.cover) / 100))} of their ${PROMISED[loan.pledge]}`}, which stays locked and pays the loan if it is late. `}
+        {loan.pledges.length > 0 &&
+          `They promise ${listed(loan.pledges)}. That stays locked and pays the loan if it is late. `}
         They pay back {loan.borrowed} from chores, with {loan.rate}% interest a week
         {loan.capped && ' up to a limit'}, within {loan.weeks} week
         {loan.weeks > 1 && 's'}

@@ -4,6 +4,7 @@
 // Everything here locks the loan before the wallet, so two changes at once cannot block each other.
 import { payOut, savedBy } from './bank.ts'
 import { payBond } from './bonds.ts'
+import { needs, shareOut, standsFor } from './collateral.ts'
 import { USD } from './config.ts'
 import { all, one, Oops, tx, type Db } from './db.ts'
 import { FUNDS, fundIds, sellNow, SHARE, type FundId } from './fund.ts'
@@ -16,19 +17,22 @@ const OVERDUE = `(status='open' and due_at <= now())`
 
 /** What someone can promise for a loan: their savings, one of their bonds, or their shares in a fund. */
 export type Pledge = 'savings' | 'bond' | FundId
+export type Chosen = { kind: Pledge; bond?: number }
 export const pledges: Pledge[] = ['savings', 'bond', 'steady', 'market', 'wild']
 /** What is locked for an open loan: units of savings, or shares. Lock the person or their shares before asking. */
 export const pledged = async (db: Db, user: number, what: Pledge) =>
-  ((
-    await one(db, `select pledge_amount n from loans where user_id=$1 and status='open' and pledge=$2`, [
-      user,
-      what,
-    ])
-  )?.n ?? 0) as number
+  (
+    await one(
+      db,
+      `select coalesce(sum(p.locked),0)::bigint n from loan_pledges p join loans l on l.id=p.loan_id
+        where l.user_id=$1 and l.status='open' and p.kind=$2`,
+      [user, what],
+    )
+  ).n as number
 /** When a parent turns the Bank, bonds or the funds off, everyone gets theirs back, so nothing stays locked. */
 export const freePledges = (db: Db, which: Pledge[]) =>
   db.query(
-    `update loans set pledge=null, pledge_amount=null, pledge_bond=null where status='open' and pledge = any($1::text[])`,
+    `delete from loan_pledges p using loans l where l.id=p.loan_id and l.status='open' and p.kind = any($1::text[])`,
     [which],
   )
 /** What this person could promise, and the most each would let them borrow. Empty while a parent has it off. */
@@ -52,34 +56,30 @@ export async function canPledge(db: Db, user: number) {
       where user_id=$1 and status='open' and ends_at > clock_timestamp() order by ends_at, id`,
     [user, s.loan_cover_savings],
   )
-  return [
-    { id: 'savings' as Pledge, name: 'savings', worth: await savedBy(db, user), cover: s.loan_cover_savings },
-    ...(bonds as { id: Pledge; bond: number; name: string; worth: number; cover: number }[]),
+  const theirs: { id: Pledge; bond?: number; name: string; worth: number; cover: number }[] = [
+    { id: 'savings', name: 'savings', worth: await savedBy(db, user), cover: s.loan_cover_savings },
+    ...(bonds as any[]),
     ...fundIds.map(id => ({
       ...{ id, name: `${FUNDS[id].name} fund`, cover: s.loan_cover_shares },
       worth: (shares.find(x => x.id === id)?.worth ?? 0) as number,
     })),
   ]
-    .map(p => ({ ...p, most: Math.floor((p.worth * 100) / p.cover / USD) }))
-    .filter(p => p.most > 0)
+  return theirs.map(p => ({ ...p, most: Math.floor(standsFor(p) / USD) })).filter(p => p.most > 0)
 }
-/** Checks that they have enough to promise and says how much to lock: savings, a whole bond, or shares at today's price. */
+/** What to lock for one promise: savings, a whole bond, or shares at today's price. Null when they have too little. */
 async function amountToLock(
   db: Db,
   user: number,
-  what: Pledge,
-  borrowed: number,
-  cover: number,
-  bond: number | null,
+  p: { kind: Pledge; bond_id: number | null; covers: number; cover: number },
 ) {
-  const needed = (borrowed * USD * cover) / 100
+  const [what, needed] = [p.kind, needs(p.covers, p.cover)]
   if (what === 'savings') return (await savedBy(db, user)) < needed ? null : needed
   if (what === 'bond') {
     // Counted at what it pays if it is cashed in early, because that is all a late loan would get.
     const b = await one(
       db,
       `select amount from bonds where id=$1 and user_id=$2 and status='open' and ends_at > clock_timestamp()`,
-      [bond, user],
+      [p.bond_id, user],
     )
     return b && b.amount >= needed ? (b.amount as number) : null
   }
@@ -112,7 +112,7 @@ const weekOfInterest = (l: {
 export const loanTerms = (db: Db) =>
   one(
     db,
-    'select borrowing and chores as on, loan_down down, loan_interest interest, loan_most most, loan_weeks weeks, loan_late late, loan_cap capped, loan_collateral collateral, loan_cover_savings savings, loan_cover_shares shares from play_settings',
+    'select borrowing and chores as on, loan_down down, loan_interest interest, loan_most most, loan_weeks weeks, loan_late late, loan_cap capped, loan_collateral collateral, loan_cover_savings savings, loan_cover_shares shares, loan_wait wait from play_settings',
   ) as Promise<{
     on: boolean
     down: number
@@ -124,15 +124,32 @@ export const loanTerms = (db: Db) =>
     collateral: boolean
     savings: number
     shares: number
+    wait: number
   }>
+/**
+ * When someone may borrow again after a loan they did not pay back in time, or null if they may now. The wait starts
+ * when that loan is over, and follows the setting of today, so a parent can shorten it or end it.
+ */
+export const waitUntil = async (db: Db, user: number) =>
+  ((
+    await one(
+      db,
+      `select ends from (select max(l.ended_at) + (select loan_wait from play_settings) * ${WEEK} ends from loans l
+        where l.user_id=$1 and l.status in ('paid','forgiven') and (l.ended_at > l.due_at or l.fee > 0 or l.pledge_paid > 0)) w
+        where ends > now()`,
+      [user],
+    )
+  )?.ends ?? null) as Date | null
 /** The loan they have or asked for, or one that ended in the last week, so they see the answer. */
 export const myLoan = async (db: Db, user: number) =>
   (await one(
     db,
     `select id, reward, price, down, borrowed, rate, weeks, status, interest, capped, late_fee, fee, reduced, paid, owed, next_interest_at, due_at,
-        ${OVERDUE} overdue, reply, pledge, pledge_paid,
-        case when pledge in ('savings','bond') then pledge_amount
-          else (select floor(pledge_amount::numeric * f.price / ${SHARE})::bigint from funds f where f.id=pledge) end pledge_worth
+        ${OVERDUE} overdue, reply, pledge_paid,
+        (select coalesce(json_agg(json_build_object('kind', p.kind, 'worth', case when p.kind in ('savings','bond') or p.locked is null
+            then coalesce(p.locked, ceil(p.covers * p.cover / 100.0)::bigint)
+            else floor(p.locked::numeric * f.price / ${SHARE})::bigint end) order by p.id), '[]')
+          from loan_pledges p left join funds f on f.id=p.kind where p.loan_id=loans.id and loans.status in ('waiting','open')) pledges
       from loans where user_id=$1 and (status in ('waiting','open') or ended_at > now()-${WEEK})
       order by id desc limit 1`,
     [user],
@@ -140,8 +157,11 @@ export const myLoan = async (db: Db, user: number) =>
 export const familyLoans = (db: Db) =>
   all(
     db,
-    `select l.id, l.user_id, u.name person, l.reward, l.price, l.down, l.borrowed, l.rate, l.weeks, l.pledge, l.cover, l.capped, l.late_fee, l.fee, l.status, l.owed, l.due_at,
+    `select l.id, l.user_id, u.name person, l.reward, l.price, l.down, l.borrowed, l.rate, l.weeks, l.capped, l.late_fee, l.fee, l.status, l.owed, l.due_at,
       ${OVERDUE} overdue,
+      (select coalesce(json_agg(json_build_object('kind', p.kind, 'worth', case p.kind when 'bond' then b.amount
+          else ceil(p.covers * p.cover / 100.0)::bigint end) order by p.id), '[]')
+        from loan_pledges p left join bonds b on b.id=p.bond_id where p.loan_id=l.id) pledges,
       l.interest, l.paid, l.created_at, w.balance have
       from loans l join users u on u.id=l.user_id
       join accounts w on w.user_id=l.user_id and w.kind='wallet' and w.chores
@@ -155,10 +175,11 @@ export const setLoanTerms = (
   most: number,
   weeks: number,
   late: number,
+  wait: number,
 ) =>
   db.query(
-    'update play_settings set loan_down=$1, loan_interest=$2, loan_most=$3, loan_weeks=$4, loan_late=$5',
-    [down, interest, most, weeks, late],
+    'update play_settings set loan_down=$1, loan_interest=$2, loan_most=$3, loan_weeks=$4, loan_late=$5, loan_wait=$6',
+    [down, interest, most, weeks, late, wait],
   )
 /** Stops interest at half of what was borrowed, for new loans. */
 export const limitInterest = (db: Db, on: boolean) => db.query('update play_settings set loan_cap=$1', [on])
@@ -186,14 +207,7 @@ export const turnBorrowing = (on: boolean) =>
  * Asking takes nothing yet. `seen` is the price on their screen. Someone who has enough may borrow too, to keep their own
  * minutes growing somewhere else. Whether that pays off is for them to find out.
  */
-export const askForLoan = (
-  user: number,
-  reward: number,
-  seen: number,
-  down: number,
-  pledge: Pledge | null = null,
-  bond: number | null = null,
-) =>
+export const askForLoan = (user: number, reward: number, seen: number, down: number, chosen: Chosen[] = []) =>
   tx(async db => {
     const r = await one(
       db,
@@ -205,28 +219,30 @@ export const askForLoan = (
     )
     if (!r) throw new Oops('Choose a reward from the list.')
     if (!r.on) throw new Oops('Borrowing is turned off.', 409)
+    if (await waitUntil(db, user))
+      throw new Oops('Your last loan was late, so you cannot borrow again yet.', 409)
     if (seen !== r.minutes)
       throw new Oops(`The price just changed to ${r.minutes} minutes. Check that you still want it.`, 409)
-    if (pledge && !(r.loan_collateral && r.bank && (pledge === 'savings' || pledge === 'bond' || r.fund)))
+    if (chosen.length && !(r.loan_collateral && r.bank))
       throw new Oops('You cannot promise this right now.', 409)
     const least = Math.max(
-      pledge ? 0 : Math.ceil((r.minutes * r.loan_down) / 100), // a promise takes the place of the down payment
+      chosen.length ? 0 : Math.ceil((r.minutes * r.loan_down) / 100), // a promise takes the place of the down payment
       r.minutes - r.loan_most,
     )
     if (down < least) throw new Oops(`Put in at least ${least} minutes of your own.`)
     if (down >= r.minutes) throw new Oops('That is the whole price, so there is nothing to borrow.')
     const have = await walletOf(db, user)
     if (have < down * USD) throw new Oops('You do not have that many minutes to put in.', 409)
-    const cover = !pledge
-      ? null
-      : pledge === 'savings' || pledge === 'bond'
-        ? r.loan_cover_savings
-        : r.loan_cover_shares
-    if (pledge && !(await amountToLock(db, user, pledge, r.minutes - down, cover, bond)))
-      throw new Oops('You do not have enough of that to promise.', 409)
-    const { rowCount } = await db.query(
-      `insert into loans (user_id, reward, price, down, borrowed, rate, weeks, late_fee, capped, pledge, cover, pledge_bond) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-        on conflict (user_id) where status in ('waiting','open') do nothing`,
+    const theirs = chosen.length ? await canPledge(db, user) : []
+    const { used, left } = shareOut(
+      (r.minutes - down) * USD,
+      theirs.filter(p => chosen.some(c => c.kind === p.id && (c.bond ?? null) === (p.bond ?? null))),
+    )
+    if (chosen.length && left) throw new Oops('What you promise is not enough for this loan.', 409)
+    const loan = await one(
+      db,
+      `insert into loans (user_id, reward, price, down, borrowed, rate, weeks, late_fee, capped) values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+        on conflict (user_id) where status in ('waiting','open') do nothing returning id`,
       [
         user,
         r.name,
@@ -237,12 +253,14 @@ export const askForLoan = (
         r.loan_weeks,
         r.loan_late,
         r.loan_cap,
-        pledge,
-        cover,
-        pledge === 'bond' ? bond : null,
       ],
     )
-    if (!rowCount) throw new Oops('You can have one loan at a time.', 409)
+    if (!loan) throw new Oops('You can have one loan at a time.', 409)
+    for (const p of used)
+      await db.query(
+        'insert into loan_pledges (loan_id, kind, bond_id, covers, cover) values ($1,$2,$3,$4,$5)',
+        [loan.id, p.id, p.bond ?? null, p.covers, p.cover],
+      )
   })
 const walletOf = async (db: Db, user: number) =>
   (await one(db, `select balance from accounts where user_id=$1 and kind='wallet' and chores`, [user]))
@@ -272,18 +290,12 @@ export const decideLoan = (admin: number, id: number, ok: boolean, reply = '') =
     if (ok) {
       if ((await walletOf(db, loan.user_id)) < loan.down * USD)
         throw new Oops(`They no longer have the ${loan.down} minutes to put in.`, 409)
-      if (loan.pledge) {
-        await db.query('select 1 from users where id=$1 for no key update', [loan.user_id]) // see enterBank
-        const locked = await amountToLock(
-          db,
-          loan.user_id,
-          loan.pledge,
-          loan.borrowed,
-          loan.cover,
-          loan.pledge_bond,
-        )
+      const promised = await all(db, 'select * from loan_pledges where loan_id=$1 order by id', [id])
+      if (promised.length) await db.query('select 1 from users where id=$1 for no key update', [loan.user_id]) // see enterBank
+      for (const p of promised) {
+        const locked = await amountToLock(db, loan.user_id, p as any)
         if (!locked) throw new Oops('They no longer have enough of what they promised.', 409)
-        await db.query('update loans set pledge_amount=$2 where id=$1', [id, locked])
+        await db.query('update loan_pledges set locked=$2 where id=$1', [p.id, locked])
       }
       if (loan.down) await issue(db, 'loan_down', loan.user_id, -loan.down * USD, true)
       await db.query(
@@ -350,7 +362,7 @@ export async function payForChore(db: Db, user: number, minutes: number) {
 export const growLoans = () =>
   tx(async db => {
     const DUE = `l.status='open' and (l.next_interest_at <= clock_timestamp() or l.due_at <= clock_timestamp()
-      and (l.fee=0 and l.late_fee>0 or l.pledge is not null))`
+      and (l.fee=0 and l.late_fee>0 or exists (select 1 from loan_pledges p where p.loan_id=l.id)))`
     const on = `from play_settings where borrowing and chores`
     if (!(await one(db, `select 1 ${on} and exists (select 1 from loans l where ${DUE})`))) return false
     if (!(await one(db, `select 1 ${on} for share`))) return false
@@ -368,30 +380,43 @@ export const growLoans = () =>
           where id=$1`,
         [l.id, interest, fee, l.week_over],
       )
-      if (l.is_late && l.pledge) await takePledge(db, { ...l, owed: l.owed + interest + fee })
+      if (l.is_late) await takePledges(db, { ...l, owed: l.owed + interest + fee })
     }
     return due.length > 0
   })
-/** What was promised pays a late loan, as far as it goes. Anything left over is theirs again, or is still owed. */
-async function takePledge(db: Db, loan: any) {
+/**
+ * What was promised pays a late loan, as far as it goes. Savings go first and bonds last, because cashing one in loses its
+ * growth. Anything not needed is theirs again, and anything not covered is still owed.
+ */
+async function takePledges(db: Db, loan: any) {
+  const promised = await all(
+    db,
+    `delete from loan_pledges where loan_id=$1 returning kind, bond_id, locked, array_position('{savings,steady,market,wild,bond}'::text[], kind) place, id`,
+    [loan.id],
+  )
+  if (!promised.length) return
   await db.query('select 1 from users where id=$1 for no key update', [loan.user_id])
-  await db.query('update loans set pledge=null, pledge_amount=null, pledge_bond=null where id=$1', [loan.id])
-  let got: number
-  if (loan.pledge === 'savings') {
-    got = Math.min(loan.owed, loan.pledge_amount, await savedBy(db, loan.user_id))
-    if (got > 0) await payOut(db, loan.user_id, got)
-  } else if (loan.pledge === 'bond') {
-    const bond = await one(
-      db,
-      `select amount, pays, ends_at <= clock_timestamp() ended from bonds where id=$1 and status='open'`,
-      [loan.pledge_bond],
-    )
-    if (!bond) return
-    const worth = bond.ended ? bond.pays : bond.amount
-    await payBond(db, loan.pledge_bond, bond.ended ? 'paid' : 'early', worth)
-    got = Math.min(loan.owed, worth) // the rest stays in their wallet
-  } else got = await sellNow(db, loan.user_id, loan.pledge, loan.pledge_amount, loan.owed)
-  if (got <= 0) return
+  let got = 0
+  for (const p of promised.sort((a, b) => a.place - b.place || a.id - b.id)) {
+    const owed = loan.owed - got
+    if (owed <= 0) break
+    if (p.kind === 'savings') {
+      const amount = Math.min(owed, p.locked, await savedBy(db, loan.user_id))
+      if (amount > 0) await payOut(db, loan.user_id, amount)
+      got += Math.max(0, amount)
+    } else if (p.kind === 'bond') {
+      const bond = await one(
+        db,
+        `select amount, pays, ends_at <= clock_timestamp() ended from bonds where id=$1 and status='open'`,
+        [p.bond_id],
+      )
+      if (!bond) continue
+      const worth = bond.ended ? bond.pays : bond.amount
+      await payBond(db, p.bond_id, bond.ended ? 'paid' : 'early', worth)
+      got += Math.min(owed, worth) // the rest stays in their wallet
+    } else got += await sellNow(db, loan.user_id, p.kind, p.locked, owed)
+  }
+  if (!got) return
   await db.query('update loans set pledge_paid=$2 where id=$1', [loan.id, got])
   await pay(db, loan, got)
 }

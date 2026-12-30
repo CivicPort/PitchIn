@@ -10,7 +10,7 @@ import { allow, alone, update } from './migrate.ts'
 export const HOME: Family = { id: 0, schema: 'public' }
 const ENDED = `(status='trial' and trial_ends_at is not null and trial_ends_at<=now())`
 /** A trial that is over has the status `ended`, which is not stored but follows from its date. */
-const COLUMNS = `id, schema_name as schema, note, case when ${ENDED} then 'ended' else status end as status,
+const COLUMNS = `id, name, schema_name as schema, note, case when ${ENDED} then 'ended' else status end as status,
   case when status='trial' then trial_ends_at end as "trialEnds"`
 /** A paused family, or one whose trial is over, keeps its data, but only the page that says so can be opened. */
 export const stopped = (family: Family) => ['paused', 'canceled', 'ended'].includes(family.status ?? '')
@@ -28,6 +28,28 @@ export const familyByName = (name: string) =>
   one(platform, `select ${COLUMNS} from families where name=$1 and deleted_at is null`, [
     tidyName(name),
   ]) as Promise<Family | undefined>
+/**
+ * The only family with someone of this name, so most people never type their family's name. When several have one, or
+ * none does, there is no answer, and signing in must not say which it was.
+ */
+export async function familyOfPerson(person: string) {
+  const families = (await all(
+    platform,
+    `select ${COLUMNS} from families where deleted_at is null`,
+  )) as Family[]
+  if (!families.length) return
+  const found = await all(
+    platform,
+    families
+      .map(
+        f =>
+          `select ${Number(f.id)}::int id where exists(select 1 from "${f.schema}".users where lower(name)=lower($1) and not is_bot)`,
+      )
+      .join(' union all '),
+    [person.trim()],
+  )
+  return found.length === 1 ? families.find(f => Number(f.id) === found[0].id) : undefined
+}
 export const familyById = (id: number) =>
   one(platform, `select ${COLUMNS} from families where id=$1 and deleted_at is null`, [id]) as Promise<
     Family | undefined
@@ -51,7 +73,7 @@ export async function newSetupCode(name: string) {
 }
 
 export function tidyEmail(typed: string) {
-  const email = typed.trim() || null
+  const email = typed.trim().toLowerCase() || null
   if (email && !/^[^\s@<>,;:"]+@[^\s@<>,;:"]+\.[^\s@<>,;:"]+$/.test(email))
     throw new Oops('Check the email address.')
   return email

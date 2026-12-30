@@ -6,3 +6,10 @@ backups/
 .DS_Store
 simple.env*
 mail.env
+server.env*
+backup.env
+deploy/aws/.terraform/
+*.tfstate*
+*.tfvars
+*.tfplan
+deploy.env

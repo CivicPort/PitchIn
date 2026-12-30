@@ -34,7 +34,7 @@ export function readingRoutes(app: FastifyInstance) {
     }
     const person = await one(
       pool,
-      `select u.id, u.name, u.role, w.balance wallet, h.balance hold, mw.balance minutes,
+      `select u.id, u.name, u.role, u.avatar, w.balance wallet, h.balance hold, mw.balance minutes,
         mh.balance minutes_hold,
         (select count(*)::int from chore_done where user_id=u.id and status='assigned') todo, u.paused_until,
         case when u.next_limit_at<=now() then u.next_daily_limit else u.daily_limit end daily_limit,
@@ -235,11 +235,12 @@ export function readingRoutes(app: FastifyInstance) {
     async request => {
       const lines = await all(
         pool,
-        `select t.id, t.kind, t.created_at, sum(e.amount)::bigint amount, q.title, a.chores from entries e
+        `select t.id, t.kind, t.created_at, sum(e.amount)::bigint amount, q.title, a.chores, t.note, b.name as by from entries e
           join accounts a on a.id=e.account_id join transfers t on t.id=e.transfer_id
           left join markets m on m.id=t.market_id left join questions q on q.id=m.question_id
+          left join users b on b.id=t.by_user
             where a.user_id=$1 and a.kind='wallet' and t.id<$2
-            group by t.id, q.title, a.chores order by t.id desc limit ${LEDGER_PAGE + 1}`,
+            group by t.id, q.title, a.chores, b.name order by t.id desc limit ${LEDGER_PAGE + 1}`,
         [request.user.id, (request.query as { before?: number }).before ?? Number.MAX_SAFE_INTEGER],
       )
       return { lines: lines.slice(0, LEDGER_PAGE), more: lines.length > LEDGER_PAGE }

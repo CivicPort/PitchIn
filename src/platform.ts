@@ -1,14 +1,15 @@
-// The super admin's side, for a copy that holds many families. A super admin is not in any family, and sees how many
-// people a family has and who its parents are, but never who the kids are or what anyone does.
+// The super admin's side, for a copy that holds many families. A super admin is not in any family, and sees each
+// family's license and who its parents are, but never how many people it has, who the kids are or what anyone does.
 // Command: node src/platform.ts admin <name> prints a code to choose a password with, the first time or after forgetting it.
 import { createHash, randomBytes } from 'node:crypto'
 import type pg from 'pg'
 import { config } from './config.ts'
-import { all, inFamily, one, Oops, platform, pool, roleOf, type Family } from './db.ts'
+import { all, inFamily, one, Oops, platform, platformTx as tx, pool, roleOf, type Family } from './db.ts'
 import { addFamily, newSetupCode, tidyEmail, tidyName } from './families.ts'
 import { changed } from './live.ts'
 import { send } from './mail.ts'
 import { alone } from './migrate.ts'
+import { marketStatus } from './shared-market.ts'
 import { mailLink, setEmail } from './reset.ts'
 import { hashPassword, loginNowhere, passwordOk } from './users.ts'
 
@@ -17,20 +18,6 @@ export type Status = (typeof STATUSES)[number]
 export const KEEP_DAYS = 30
 const sha = (s: string) => createHash('sha256').update(s.trim()).digest()
 
-async function tx<T>(work: (db: pg.PoolClient) => Promise<T>) {
-  const db = await platform.connect()
-  try {
-    await db.query('begin')
-    const r = await work(db)
-    await db.query('commit')
-    return r
-  } catch (e) {
-    await db.query('rollback').catch(() => {})
-    throw e
-  } finally {
-    db.release()
-  }
-}
 const write = (db: Pick<pg.Pool, 'query'>, who: string, family: string, what: string) =>
   db.query('insert into platform.log (who, family, what) values ($1,$2,$3)', [who, family, what])
 
@@ -99,54 +86,54 @@ export async function overview() {
       deleted_at + make_interval(days => $1) as erased_at from families order by name`,
     [KEEP_DAYS],
   )
-  // Only a count leaves each family's tables.
-  const counts = families.length
+  // A family nobody has joined yet can be given a new setup code. How many people are in one is not looked up.
+  const joined = families.length
     ? await all(
         platform,
         families
-          .map(f => `select ${f.id}::int id, count(*)::int n from "${f.schema_name}".users where not is_bot`)
+          .map(
+            f =>
+              `select ${f.id}::int id, exists(select 1 from "${f.schema_name}".users where not is_bot) started`,
+          )
           .join(' union all '),
       )
     : []
-  const people = new Map(counts.map(c => [c.id, c.n]))
+  const started = new Map(joined.map(j => [j.id, j.started]))
   return {
     signups: await signupsOpen(),
+    market: await marketStatus(),
     mail: config.mail && { from: config.mail.from, link: config.mail.link },
     families: families.map(({ schema_name, ...f }) => ({
       ...f,
-      people: people.get(f.id),
+      started: started.get(f.id),
       first: schema_name === 'public',
     })),
     log: await all(platform, 'select id, who, family, what, created_at from log order by id desc limit 100'),
   }
 }
-/** The parents of every family, and how many kids it has. No kid's name leaves the family's tables. */
+/** The parents of every family. Nothing about its kids leaves the family's tables, not even how many there are. */
 export async function parents() {
   const families = await all(
     platform,
     'select id, name, schema_name from families where deleted_at is null order by name',
   )
-  if (!families.length) return { users: [], kids: 0 }
-  const each = (query: (schema: string, id: number) => string) =>
-    all(platform, families.map(f => query(f.schema_name, Number(f.id))).join(' union all '))
-  const [users, kids] = await Promise.all([
-    each(
-      (schema, id) => `select ${id}::int family_id, u.id, u.name, u.created_at,
-        (select count(*)::int from "${schema}".sessions s where s.user_id=u.id and s.expires_at>now()) devices
-        from "${schema}".users u where u.role='admin' and not u.is_bot`,
-    ),
-    each(
-      (schema, id) =>
-        `select ${id}::int id, count(*)::int n from "${schema}".users where role<>'admin' and not is_bot`,
-    ),
-  ])
+  if (!families.length) return { users: [] }
+  const users = await all(
+    platform,
+    families
+      .map(
+        ({ id, schema_name: schema }) => `select ${Number(id)}::int family_id, u.id, u.name, u.created_at,
+          (select count(*)::int from "${schema}".sessions s where s.user_id=u.id and s.expires_at>now()) devices,
+          (select email from parent_emails e where e.family_id=${Number(id)} and e.user_id=u.id) email
+          from "${schema}".users u where u.role='admin' and not u.is_bot`,
+      )
+      .join(' union all '),
+  )
   const nameOf = new Map(families.map(f => [Number(f.id), f.name]))
-  const kidsIn = new Map(kids.map(k => [k.id, k.n]))
   return {
     users: users
-      .map(u => ({ ...u, family: nameOf.get(u.family_id), kids: kidsIn.get(u.family_id) }))
+      .map(u => ({ ...u, family: nameOf.get(u.family_id) }))
       .sort((a: any, b: any) => a.family.localeCompare(b.family) || a.name.localeCompare(b.name)),
-    kids: kids.reduce((sum, k) => sum + k.n, 0),
   }
 }
 /** For a lost phone. Their password still works. A kid's account is not found here. */
@@ -164,13 +151,13 @@ export async function changeEmail(who: string, id: number, email: string) {
   const f = await tx(db => find(db, id))
   if (await setEmail(f, email)) await write(platform, who, f.name, 'Changed the email address')
 }
-/** Goes to the family's own address, and the super admin never sees the link. */
+/** Goes to the parent's address, or the family's if they have none, and the super admin never sees the link. */
 export async function sendReset(who: string, id: number, user: number) {
   if (!config.mail) throw new Oops('Email is not set up on this server.', 409)
   const f = await tx(db => find(db, id))
   if (!(await mailLink(f, { id: user })))
     throw new Oops(
-      'It could not be sent. The family needs an email address, and can get 5 links an hour.',
+      'It could not be sent. The parent needs an email address, and can get 5 links an hour.',
       409,
     )
   await write(platform, who, f.name, 'Sent a parent a password link')
@@ -194,6 +181,16 @@ export const setSignups = (who: string, on: boolean) =>
   tx(async db => {
     const r = await db.query('update settings set signups=$1 where signups<>$1', [on])
     if (r.rowCount) await write(db, who, '', on ? 'Opened sign-ups' : 'Closed sign-ups')
+  })
+
+/** Without a key, families that follow the real market keep the prices they have. */
+export const setMarketKey = (who: string, key: string) =>
+  tx(async db => {
+    await db.query(
+      `update settings set market_key=$1, market_look_at=now(), market_looked_at=null, market_trouble=null`,
+      [key || null],
+    )
+    await write(db, who, '', key ? 'Set the real market key' : 'Removed the real market key')
   })
 
 export async function add(who: string, typed: string, email?: string) {

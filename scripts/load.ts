@@ -5,6 +5,7 @@ const SECONDS = 25
 const RATE = Number(process.env.RATE ?? 200)
 const HOT = RATE / 4
 const admin = await setup()
+await admin.call('/admin/play', { chores: false }, 'PUT') // this is about cash markets
 const staff = [await invited(admin, 'Resolver', 0), await invited(admin, 'Reviewer', 0)]
 const ps: Person[] = []
 for (let i = 0; i < PEOPLE; i += 10)

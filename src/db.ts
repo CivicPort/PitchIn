@@ -8,10 +8,10 @@ pg.types.setTypeParser(20, v => {
   if (!Number.isSafeInteger(n)) throw new Error(`integer out of range: ${v}`)
   return n
 })
-const connections = new pg.Pool({ connectionString: config.databaseUrl, max: config.poolSize })
+const connections = new pg.Pool({ ...config.database, max: config.poolSize })
 /** For the list of families, and for things that belong to no family. Only used when there are many. */
 const platformConnections = new pg.Pool({
-  connectionString: config.databaseUrl,
+  ...config.database,
   max: 3,
   options: '-c search_path=platform',
 })
@@ -21,7 +21,14 @@ export const platform: pg.Pool = platformConnections
 /** Reaches the database without choosing a family, for health checks and messages between copies of the app. */
 export const anyFamily: pg.Pool = config.manyFamilies ? platformConnections : connections
 
-export type Family = { id: number; schema: string; status?: string; note?: string; trialEnds?: Date | null }
+export type Family = {
+  id: number
+  name?: string
+  schema: string
+  status?: string
+  note?: string
+  trialEnds?: Date | null
+}
 const current = new AsyncLocalStorage<Family>()
 /** Everything `work` does with the database happens in this family's own tables. */
 export const inFamily = <T>(family: Family, work: () => T): T => current.run(family, work)
@@ -98,6 +105,21 @@ export async function tx<T>(fn: (db: pg.PoolClient) => Promise<T>): Promise<T> {
     } finally {
       db.release(broken)
     }
+  }
+}
+/** The same for the list of families and what belongs to no family. */
+export async function platformTx<T>(work: (db: pg.PoolClient) => Promise<T>) {
+  const db = await platform.connect()
+  try {
+    await db.query('begin')
+    const r = await work(db)
+    await db.query('commit')
+    return r
+  } catch (e) {
+    await db.query('rollback').catch(() => {})
+    throw e
+  } finally {
+    db.release()
   }
 }
 export const one = async (db: Db, sql: string, args: unknown[] = []) => (await db.query(sql, args)).rows[0]

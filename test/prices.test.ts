@@ -2,7 +2,14 @@ import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
 import { addTo, claimReward, decideClaim, listOf, turnChores } from '../src/chores.ts'
 import { one, pool } from '../src/db.ts'
-import { currentPrices, raisePrices, setInflationRate, turnInflation } from '../src/prices.ts'
+import {
+  currentPrices,
+  raisePrices,
+  setInflationRate,
+  setPricesVary,
+  turnInflation,
+  variedChange,
+} from '../src/prices.ts'
 import { clean, minutes, person } from './helpers.ts'
 after(() => pool.end())
 const movie = async () => (await listOf(pool, 'rewards')).find(r => r.name === 'Movie night')!
@@ -53,4 +60,31 @@ test('prices stop at ten times the list price', async () => {
   await raisePrices()
   assert.equal((await movie()).minutes, 1000)
   await turnInflation(false)
+})
+test('when prices vary, most months rise, one in ten dips a little, and it averages out to the rate', () => {
+  const changes = Array.from({ length: 1000 }, (_, i) => variedChange(3, (i + 0.5) / 1000))
+  assert.equal(changes.filter(c => c < 0).length, 100)
+  assert.ok(Math.min(...changes) >= -1.5 && Math.max(...changes) <= 6)
+  assert.ok(Math.abs(changes.reduce((sum, c) => sum + c) / 1000 - 3) < 0.05)
+})
+test('each month gets its own change, and a dip never goes below the list price', async () => {
+  await turnInflation(true)
+  await setInflationRate(pool, 10)
+  await setPricesVary(pool, true)
+  const rolls = [0.05, 0.99, 0.05] // a dip with nowhere to go, a big rise, and a dip
+  await due(2)
+  assert.equal(await raisePrices(() => rolls.shift()!), true)
+  assert.equal(rolls.length, 0)
+  const { recent, risen } = await currentPrices(pool)
+  assert.equal(recent[0].percent, 0)
+  assert.ok(recent[1].percent > 19 && recent[1].percent < 20)
+  assert.ok(Math.abs(recent[2].percent + 3) < 0.01)
+  assert.equal(risen, 16)
+  assert.equal((await movie()).minutes, 116)
+  await setPricesVary(pool, false)
+  await due(0)
+  await raisePrices(() => assert.fail('a fixed rate needs no roll'))
+  assert.ok(Math.abs((await currentPrices(pool)).recent.at(-1)!.percent - 10) < 0.01)
+  await turnInflation(false)
+  assert.deepEqual((await currentPrices(pool)).recent, [])
 })

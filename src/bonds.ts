@@ -1,6 +1,7 @@
 // Bonds: minutes locked for a set time at a rate that is fixed when they are bought.
 import { payIn } from './bank.ts'
 import { enterBank } from './chores.ts'
+import { needs } from './collateral.ts'
 import { USD } from './config.ts'
 import { all, one, Oops, pool, tx, type Db } from './db.ts'
 import { freePledges } from './loans.ts'
@@ -8,7 +9,7 @@ import { issue } from './users.ts'
 
 export type BondMonths = 1 | 3 | 6
 const MOST_OPEN = 20
-const PROMISED = `exists (select 1 from loans l where l.pledge_bond=b.id and l.status='open')`
+const PROMISED = `exists (select 1 from loan_pledges p join loans l on l.id=p.loan_id where p.bond_id=b.id and l.status='open')`
 
 export async function myBonds(db: Db, user: number) {
   const settings = await one(db, 'select bonds, bond_rate_1, bond_rate_3, bond_rate_6 from play_settings')
@@ -78,22 +79,24 @@ export async function payEndedBonds() {
   return tx(async db => {
     // Not while an admin is turning bonds off, or saying yes to a loan. Loans are locked before bonds and wallets.
     await one(db, 'select 1 from play_settings for update')
-    const loans = await all(
+    const promised = await all(
       db,
-      `select id, user_id, pledge_bond, borrowed, cover from loans
-        where status='open' and pledge_bond in (select id from bonds where ${ended}) order by id for update`,
+      `select p.id, p.loan_id, p.bond_id, p.covers, p.cover, l.user_id from loan_pledges p join loans l on l.id=p.loan_id
+        where l.status='open' and p.bond_id in (select id from bonds where ${ended}) order by l.id for update`,
     )
     const due = await all(db, `select id, pays from bonds where ${ended} order by id for update`)
     for (const bond of due) {
       await payBond(db, bond.id, 'paid', bond.pays)
-      const loan = loans.find(l => l.pledge_bond === bond.id)
-      if (!loan) continue
-      const needed = (loan.borrowed * USD * loan.cover) / 100
-      await payIn(db, loan.user_id, needed)
-      await db.query(`update loans set pledge='savings', pledge_bond=null, pledge_amount=$2 where id=$1`, [
-        loan.id,
-        needed,
-      ])
+      const p = promised.find(p => p.bond_id === bond.id)
+      if (!p) continue
+      const needed = needs(p.covers, p.cover)
+      await payIn(db, p.user_id, needed)
+      await db.query('delete from loan_pledges where id=$1', [p.id])
+      await db.query(
+        `insert into loan_pledges as old (loan_id, kind, covers, cover, locked) values ($1,'savings',$2,$3,$4)
+          on conflict (loan_id, kind, bond_id) do update set covers=old.covers+$2, locked=old.locked+$4`,
+        [p.loan_id, p.covers, p.cover, needed],
+      )
     }
     return due.length > 0
   })

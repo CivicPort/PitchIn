@@ -32,7 +32,7 @@ Limits of that test: it did not go past 200 families. The role protects against 
 
 1. **Family list.** A new `platform` schema holds each family's sign-in name, its schema, its sign-up date and its subscription status.
 2. **Database access.** All of it already goes through `src/db.ts`. Each request and each worker job runs inside one family. If none is set, the query fails.
-3. **Signing in.** Kids' names are unique only within a family, so the sign-in page also asks for a family name, such as `smith-home`. The device remembers it. The session belongs to that family only.
+3. **Signing in.** Parents log in with their email address, which belongs to one parent among all families, or with their name. Kids' names are unique only within a family. The device remembers its family, and on a new device the family is worked out from the name when only one family has it. Otherwise the page asks for the family name, such as `smith-home`. A failed sign-in gives the same answer either way. The session belongs to that family only.
 4. **Live updates.** Ids will repeat between families, so each update is sent only to that family's open pages.
 5. **Worker.** Growth, bonds, funds, prices and bets run for each family. A problem in one family is logged and does not stop the others. Five families are looked after at a time. One where nothing happens is checked less often, down to every 10 seconds, and every second again as soon as someone there does something.
 6. **Migrations.** They run for each family in turn. If one fails, the new version does not start and the old one keeps running. Families already updated stay updated, so each migration must still work with the version before it.
@@ -49,13 +49,13 @@ Limits of that test: it did not go past 200 families. The role protects against 
 
 - It is at `/platform`, with its own sign-in. It is not a family account, and no family admin can become one from inside the app.
 - The first super admin is made with a command on the server, never by whoever signs up first.
-- For each family it shows the family name, sign-up date, number of people, and status: trial, active, overdue, paused or canceled.
+- For each family it shows the family name, email, sign-up date, when a trial ends, and license: trial, active, overdue, paused or canceled.
 - It can change a status by hand, pause a family, and delete a family after its name is typed. A deleted family can be brought back for 30 days, then it is erased for good. This takes the place of a separate backup of that family.
 - A trial can have a last day. After it the family is paused like any other: its data is kept, and changing the date or the status brings it back. Parents see a notice in the last week. Without a date a trial does not end.
-- A Users page lists the parents in each family, and can sign one out on every device. Kids are only counted.
+- A Users page lists the parents in each family, and can sign one out on every device. It says nothing about kids, not even how many there are.
 - It does not show kids' names, or anyone's chores, balances or bets.
 - A log records every change a super admin makes.
-- A parent can sign up a new family and gives an email address, for billing and getting back in. Kids never give one.
+- A parent can sign up a new family and gives an email address, for logging in, billing and getting back in. Other parents give their own when they join. Kids are never asked for one.
 - A paused family keeps all its data. Parents see why, and kids see "Ask a parent".
 
 - Parents can start a family themselves only while sign-ups are switched on there. The switch starts off.

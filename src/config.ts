@@ -21,11 +21,16 @@ function mailFrom(env: NodeJS.ProcessEnv) {
 export const USD = 100_000 // money units in a dollar
 export const CENT = 1_000
 export const config = {
-  databaseUrl: process.env.DATABASE_URL ?? 'postgres://pitchin:pitchin@127.0.0.1:55432/pitchin',
+  /** With DATABASE_CA, the certificate a hosted database gives out, the connection is encrypted and the server checked. */
+  database: {
+    connectionString: process.env.DATABASE_URL ?? 'postgres://pitchin:pitchin@127.0.0.1:55432/pitchin',
+    ssl: process.env.DATABASE_CA ? { ca: process.env.DATABASE_CA } : undefined,
+  },
   manyFamilies: process.env.FAMILIES === 'many', // see src/families.ts. Anything else is the home version, for one family
   mail: process.env.FAMILIES === 'many' ? mailFrom(process.env) : null,
   port: num('PORT', 3000),
   poolSize: num('POOL_SIZE', 15),
+  proxies: num('PROXIES', 0), // how many stand in front of the app, so it can tell visitors apart. Too many lets them pretend
   secureCookies: process.env.SECURE_COOKIES === 'true',
   challengeSeconds: num('CHALLENGE_SECONDS', 24 * 3600),
   resultDeadlineSeconds: num('RESULT_DEADLINE_SECONDS', 7 * 24 * 3600),

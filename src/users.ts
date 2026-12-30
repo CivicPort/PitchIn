@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
-import { config } from './config.ts'
+import { config, USD } from './config.ts'
 import { all, lockNumber, one, Oops, pool, tx, type Db } from './db.ts'
 import { accountId, lockCash, Moves, post } from './ledger.ts'
 
@@ -71,11 +71,17 @@ export async function addPerson(name: string, password: string, role: string) {
 export const WRONG_CODE = 'This code is not valid. Ask an admin for the current one.'
 /**
  * With many families, only someone with a new family's setup code may be its first admin (mayStart). At home, whoever
- * comes first is.
+ * comes first is. `also` runs last, with the new person's number.
  */
-export async function register(code: string, typedName: string, password: string, mayStart = true) {
+export async function register(
+  code: string,
+  typedName: string,
+  password: string,
+  mayStart = true,
+  also: (user: number, isAdmin: boolean) => Promise<unknown> = async () => {},
+) {
   const { name, pass } = await newLogin(typedName, password)
-  return tx(async db => {
+  const join = async (db: Db) => {
     if (mayStart && (await needsSetup(db))) {
       // Two people may try at the same moment, so look again once it is this one's turn.
       await db.query('select pg_advisory_xact_lock($1)', [lockNumber(7216)])
@@ -94,26 +100,30 @@ export async function register(code: string, typedName: string, password: string
     await db.query('update invites set used_by=$2 where code_hash=$1', [invite.code_hash, id])
     if (invite.credit) await grant(db, id, invite.credit)
     return id
+  }
+  // Nobody joins unless the rest works too.
+  return tx(async db => {
+    const id = await join(db)
+    await also(id, (await one(db, 'select role from users where id=$1', [id])).role === 'admin')
+    return id
   })
 }
 /** Takes as long as a real try, so nobody can find out which families exist. */
-export async function loginNowhere(password: string, message?: string): Promise<never> {
+export async function loginNowhere(password: string, message = NO_MATCH): Promise<never> {
   await passwordOk(password, await decoy)
-  throw message ? new Oops(message, 401) : noMatch()
+  throw new Oops(message, 401)
 }
-const noMatch = () =>
-  new Oops(
-    config.manyFamilies
-      ? 'That family, name and password do not match.'
-      : 'That name and password do not match.',
-    401,
-  )
-export async function login(name: string, password: string) {
-  const u = await one(pool, 'select id, pass from users where lower(name)=lower($1) and not is_bot', [
-    name.trim(),
-  ])
+const NO_MATCH = config.manyFamilies
+  ? 'That name and password do not match. Check your family name too.'
+  : 'That name and password do not match.'
+export const NO_EMAIL_MATCH = 'That email and password do not match.'
+/** By name, or by number for a parent who typed their email address. */
+export async function login(who: string | number, password: string) {
+  const u = await (typeof who === 'number'
+    ? one(pool, 'select id, pass from users where id=$1 and not is_bot', [who])
+    : one(pool, 'select id, pass from users where lower(name)=lower($1) and not is_bot', [who.trim()]))
   const ok = await passwordOk(password, u?.pass ?? (await decoy)) // same work whether or not the name exists
-  if (!u || !ok) throw noMatch()
+  if (!u || !ok) throw new Oops(typeof who === 'number' ? NO_EMAIL_MATCH : NO_MATCH, 401)
   return u.id as number
 }
 export async function startSession(db: Db, user: number) {
@@ -172,6 +182,25 @@ export async function issue(db: Db, kind: IssueKind, user: number, amount: numbe
 }
 export const grant = (db: Db, user: number, amount: number, chores = false) =>
   issue(db, 'credit', user, amount, chores)
+/** A parent adds minutes, or takes them away when `minutes` is below zero. Only minutes that are free to use can go. */
+export async function adjustMinutes(admin: number, user: number, minutes: number, typed: string) {
+  const note = typed.trim().replace(/\s+/g, ' ')
+  if (note.length < 2) throw new Oops('Say why, like “Birthday”.')
+  if (!minutes) throw new Oops('Enter how many minutes.')
+  await tx(async db => {
+    if (!(await one(db, 'select chores from play_settings for share')).chores)
+      throw new Oops('Turn on chores first.', 409)
+    const person = await one(db, 'select name from users where id=$1 and not is_bot', [user])
+    if (!person) throw new Oops('Person not found.', 404)
+    const w = (await lockCash(db, [user], true)).get(user)!
+    if (w.walletBalance + minutes * USD < 0)
+      throw new Oops(`${person.name} has only ${Math.floor(w.walletBalance / USD)} minutes to use now.`, 409)
+    const m = new Moves()
+    m.add(w.wallet, minutes * USD)
+    m.add(await accountId(db, 'issuance'), -minutes * USD)
+    await post(db, 'adjust', null, m, { note, by: admin })
+  })
+}
 export const requestCredit = (admin: number, user: number, amount: number) =>
   tx(async db => {
     if (!(await one(db, 'select 1 from users where id=$1', [user]))) throw new Oops('Person not found.', 404)
@@ -223,4 +252,4 @@ export const pause = (db: Db, user: number, days: number) =>
     [user, days],
   )
 export const listUsers = (db: Db) =>
-  all(db, 'select id, name, role from users where not is_bot order by lower(name)')
+  all(db, 'select id, name, role, avatar from users where not is_bot order by lower(name)')

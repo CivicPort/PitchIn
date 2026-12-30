@@ -5,7 +5,6 @@ import { HousePeople } from './house-people.tsx'
 import { useData } from './lib.ts'
 import { OpenLoans } from './loan.tsx'
 import { Err } from './parts.tsx'
-import { FamilyEmail } from './reset.tsx'
 import { LedgerCheck, PlaySwitch } from './settings.tsx'
 import { Waiting } from './waiting.tsx'
 
@@ -53,7 +52,6 @@ export function House({ me, tab, refreshMe }: { me: any; tab: string; refreshMe:
       {open === 'settings' && (
         <div className="cols even">
           <PlaySwitch me={me} done={() => void refresh()} />
-          <FamilyEmail />
           <LedgerCheck audit={data.audit} reload={reload} />
         </div>
       )}

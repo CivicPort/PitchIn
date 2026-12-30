@@ -3,7 +3,6 @@
 name: ${PROJECT:-pitchin-simple}
 x-app: &app
   image: ${IMAGE:-pitchin:simple}
-  build: .
   env_file: ["${ENV_FILE:-simple.env}"]
   restart: unless-stopped
   read_only: true
@@ -14,6 +13,7 @@ x-app: &app
 services:
   app:
     <<: *app
+    build: . # the worker uses the same image, and building it twice at once fails on some computers
     command: [sh, -c, "node src/migrate.ts && exec node src/server.ts"]
     ports: ["${LISTEN:-127.0.0.1}:${WEB_PORT:-8090}:3000"]
     depends_on: { postgres: { condition: service_healthy } }

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, savedFamily, useAction } from './lib.ts'
-import { Err, Field } from './parts.tsx'
+import { Err, Field, Seg } from './parts.tsx'
 import { Forgot } from './reset.tsx'
 
 const rememberFamily = (name: string) => {
@@ -19,6 +19,9 @@ export function SignIn({ done }: { done: () => void }) {
   const [starting, setStarting] = useState(false)
   const [mail, setMail] = useState(false) // true when this copy can send email
   const [forgot, setForgot] = useState(false)
+  const [saved, setSaved] = useState(savedFamily)
+  const [who, setWho] = useState<'' | 'kid' | 'parent'>('') // asked when joining, as only parents give an email
+  const [ask, setAsk] = useState(false) // for the family name, which is mostly worked out from the person's name
   const action = useAction()
   const look = () =>
     api('/name')
@@ -33,17 +36,21 @@ export function SignIn({ done }: { done: () => void }) {
     void look()
   }, [])
   const creating = join || setup || starting
+  const parent = starting || (many && join && who === 'parent')
+  const choosing = many && join && !who
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const form = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>
     void action.run(async () => {
+      let made: { family?: string }
       try {
-        await api(starting ? '/families' : creating ? '/register' : '/login', form)
+        made = await api(starting ? '/families' : creating ? '/register' : '/login', form)
       } catch (error) {
+        if (!form.name.includes('@')) setAsk(true) // an email address is in one family only
         await look() // someone else may have set it up first
         throw error
       }
-      if (many) rememberFamily(form.family)
+      if (many) rememberFamily(made.family ?? form.family)
       done()
     })
   }
@@ -63,82 +70,138 @@ export function SignIn({ done }: { done: () => void }) {
       </h1>
       {setup && <p>You are the first one here, so you will be the admin. You can add everyone else next.</p>}
       <form key={`${creating} ${starting}`} className="card panel" onSubmit={submit}>
-        {many && (
-          <Field
-            label="Family name"
-            hint={
-              starting
-                ? 'Everyone types it to log in, like smith-home.'
-                : 'Like smith-home. A parent can tell you.'
-            }
-          >
-            <input
-              name="family"
-              required
-              maxLength={40}
-              defaultValue={starting ? '' : savedFamily()}
-              autoComplete="organization"
-              autoCapitalize="none"
-              spellCheck={false}
+        {many && join && (
+          <Field label="Who are you?">
+            <Seg
+              label="Who are you?"
+              value={who}
+              options={[
+                ['kid', 'A kid'],
+                ['parent', 'A parent'],
+              ]}
+              onChange={setWho}
             />
           </Field>
         )}
-        {starting && (
-          <Field label="Your email" hint="For the parent running the family. Kids never need one.">
-            <input name="email" type="email" required maxLength={200} autoComplete="email" />
-          </Field>
+        {!choosing && (
+          <>
+            {many && (creating || ask) && (
+              <Field
+                label="Family name"
+                hint={
+                  starting
+                    ? 'Like smith-home. People type it when they join.'
+                    : join
+                      ? 'Like smith-home. A parent can tell you.'
+                      : 'Like smith-home. You can leave it empty, unless another family has someone with your name.'
+                }
+              >
+                <input
+                  name="family"
+                  required={creating}
+                  maxLength={40}
+                  defaultValue={starting ? '' : saved}
+                  autoComplete="organization"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                />
+              </Field>
+            )}
+            {join && !setup && (
+              <Field label={parent ? 'Family code, invite code or setup code' : 'Family code or invite code'}>
+                <input name="code" required autoComplete="off" />
+              </Field>
+            )}
+            {creating ? (
+              <Field
+                label={many ? 'Your name' : 'Name'}
+                hint={
+                  parent
+                    ? 'What your family sees, like Mom or Alex'
+                    : many
+                      ? 'You log in with this. Your first name is enough.'
+                      : undefined
+                }
+              >
+                <input name="name" required maxLength={30} autoComplete={parent ? 'nickname' : 'username'} />
+              </Field>
+            ) : (
+              <Field
+                label={many ? 'Email or name' : 'Name'}
+                hint={many ? 'Parents can use their email. Kids use their name.' : undefined}
+              >
+                <input
+                  name="name"
+                  required
+                  maxLength={many ? 200 : 30}
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                />
+              </Field>
+            )}
+            {parent && (
+              <Field label="Your email" hint="You log in with this">
+                <input name="email" type="email" required maxLength={200} autoComplete="username" />
+              </Field>
+            )}
+            <Field label="Password" hint={creating ? '10 or more characters' : undefined}>
+              <input
+                name="password"
+                type="password"
+                required
+                minLength={creating ? 10 : 1}
+                autoComplete={creating ? 'new-password' : 'current-password'}
+              />
+            </Field>
+            {many && !creating && !ask && saved && (
+              <p className="mute">
+                <input type="hidden" name="family" value={saved} />
+                Family: <b>{saved}</b>{' '}
+                <button type="button" className="link" onClick={() => (setSaved(''), setAsk(true))}>
+                  Not yours?
+                </button>
+              </p>
+            )}
+            <Err>{action.error}</Err>
+            <button className="b" disabled={action.busy}>
+              {creating ? 'Create account' : 'Log in'}
+            </button>
+          </>
         )}
-        {join && !setup && (
-          <Field label={many ? 'Family code, invite code or setup code' : 'Family code or invite code'}>
-            <input name="code" required autoComplete="off" />
-          </Field>
-        )}
-        <Field label={starting ? 'Your name' : 'Name'}>
-          <input name="name" required maxLength={30} autoComplete="username" />
-        </Field>
-        <Field label="Password" hint={creating ? '10 or more characters' : undefined}>
-          <input
-            name="password"
-            type="password"
-            required
-            minLength={creating ? 10 : 1}
-            autoComplete={creating ? 'new-password' : 'current-password'}
-          />
-        </Field>
-        <Err>{action.error}</Err>
-        <button className="b" disabled={action.busy}>
-          {creating ? 'Create account' : 'Log in'}
-        </button>
       </form>
-      {!creating && (
-        <button className="link" onClick={() => setForgot(true)}>
-          Forgot your password?
-        </button>
-      )}
-      {!setup && (
-        <button
-          className="link"
-          onClick={() => {
-            setJoin(!join && !starting)
-            setStarting(false)
-            action.setError('')
-          }}
-        >
-          {join || starting ? 'I already have an account' : 'New here? Sign up'}
-        </button>
-      )}
-      {signups && !starting && (
-        <button
-          className="link"
-          onClick={() => {
-            setJoin(false)
-            setStarting(true)
-            action.setError('')
-          }}
-        >
-          Parent? Start a new family
-        </button>
-      )}
+      <div className="ways">
+        {!creating && (
+          <button className="link" onClick={() => setForgot(true)}>
+            Forgot your password?
+          </button>
+        )}
+        {!setup && (
+          <button
+            className="link"
+            onClick={() => {
+              setJoin(!join && !starting)
+              setStarting(false)
+              setWho('')
+              action.setError('')
+            }}
+          >
+            {join || starting ? 'I already have an account' : 'New here? Sign up'}
+          </button>
+        )}
+        {signups && !starting && (
+          <button
+            className="link"
+            onClick={() => {
+              setJoin(false)
+              setStarting(true)
+              action.setError('')
+            }}
+          >
+            Parent? Start a new family
+          </button>
+        )}
+      </div>
       <p className="mute">Pitch In never holds or moves real money.</p>
     </main>
   )

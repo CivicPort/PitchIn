@@ -6,7 +6,7 @@ const date = (d: string) =>
   new Date(d).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-/** The super admin's list of parents. Kids are counted, and never named. */
+/** The super admin's list of parents. Kids are not in it, and not counted. */
 export function Users({ mail }: { mail: boolean }) {
   const { data, error, reload } = useData('/platform/users')
   const [find, setFind] = useState('')
@@ -14,33 +14,38 @@ export function Users({ mail }: { mail: boolean }) {
   const [sent, setSent] = useState('')
   if (!data) return error ? <Err>{error}</Err> : <p>Loading…</p>
   const shown = data.users.filter((u: any) =>
-    `${u.name} ${u.family}`.toLowerCase().includes(find.trim().toLowerCase()),
+    `${u.name} ${u.family} ${u.email ?? ''}`.toLowerCase().includes(find.trim().toLowerCase()),
   )
   return (
     <>
       <h1>Users</h1>
       <p className="mute">
-        {count(data.users.length, 'parent', 'parents')} and {count(data.kids, 'kid', 'kids')}. Kids are only
-        counted, so their names stay private to their family. Anyone a family made an admin is listed as a
-        parent.
+        {count(data.users.length, 'parent', 'parents')}. Kids are never shown here. Anyone a family made an
+        admin is listed as a parent.
       </p>
       <input
         type="search"
         className="find"
-        placeholder="Search by name or family"
+        placeholder="Search by name, family or email"
         aria-label="Search users"
         value={find}
         onChange={e => setFind(e.target.value)}
       />
       <Err>{action.error}</Err>
-      {sent && <p role="status">A password link is on its way to the email address of {sent}.</p>}
+      {sent && <p role="status">A password link is on its way to {sent}.</p>}
       <div className="card">
         {shown.map((u: any) => (
           <div className="line" key={`${u.family_id} ${u.id}`}>
             <span>
               {u.name}
               <small>
-                {u.family}, {count(u.kids, 'kid', 'kids')}, joined {date(u.created_at)}
+                {u.email && (
+                  <>
+                    {u.email}
+                    <br />
+                  </>
+                )}
+                {u.family}, joined {date(u.created_at)}
                 <br />
                 {u.devices ? `Signed in on ${count(u.devices, 'device', 'devices')}` : 'Not signed in now'}
               </small>
@@ -50,11 +55,15 @@ export function Users({ mail }: { mail: boolean }) {
                   disabled={action.busy}
                   aria-label={`Send a password link to ${u.name} of ${u.family}`}
                   onClick={() => {
-                    if (confirm(`Email a link to ${u.family}, so ${u.name} can choose a new password?`))
+                    if (
+                      confirm(
+                        `Email a link to ${u.email ?? u.family}, so ${u.name} can choose a new password?`,
+                      )
+                    )
                       void action.run(async () => {
                         setSent('')
                         await api(`/platform/families/${u.family_id}/users/${u.id}/reset`, {})
-                        setSent(u.family)
+                        setSent(u.email ?? `the email address of ${u.family}`)
                       })
                   }}
                 >

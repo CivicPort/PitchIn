@@ -1,8 +1,9 @@
 import { Fragment, useState } from 'react'
 import { AddPerson } from './add-person.tsx'
+import { Avatar } from './avatar.tsx'
 import { FamilyCode } from './family.tsx'
 import { amt, api, dollars, useAction, usd } from './lib.ts'
-import { Err, Field } from './parts.tsx'
+import { Err, Field, Seg } from './parts.tsx'
 import { KidPassword } from './reset.tsx'
 
 /** House, People tab: who is here, and the three ways to add someone. */
@@ -10,6 +11,7 @@ export function HousePeople({ me, data, reload }: { me: any; data: any; reload: 
   const off = me.settings.chores // money is off while chores are on
   const action = useAction()
   const [resetting, setResetting] = useState<number>()
+  const [adjusting, setAdjusting] = useState<number>()
   return (
     <>
       <section>
@@ -19,22 +21,56 @@ export function HousePeople({ me, data, reload }: { me: any; data: any; reload: 
           {data.people.map((p: any) => (
             <Fragment key={p.id}>
               <div className="line">
+                <Avatar person={p} size={40} />
                 <span>
                   {p.name}
                   <small>
                     {p.role === 'admin' ? 'Admin' : 'Member'}, {off ? amt(p.minutes, true) : usd(p.wallet)}{' '}
                     available
                   </small>
-                  {p.role !== 'admin' && (
-                    <button
-                      className="link"
-                      aria-label={`New password for ${p.name}`}
-                      aria-expanded={resetting === p.id}
-                      onClick={() => setResetting(resetting === p.id ? undefined : p.id)}
-                    >
-                      New password
-                    </button>
-                  )}
+                  <span className="actions">
+                    {off && (
+                      <button
+                        className="link"
+                        aria-label={`Change the minutes of ${p.name}`}
+                        aria-expanded={adjusting === p.id}
+                        onClick={() => {
+                          setResetting(undefined)
+                          setAdjusting(adjusting === p.id ? undefined : p.id)
+                        }}
+                      >
+                        Change minutes
+                      </button>
+                    )}
+                    {p.role !== 'admin' && (
+                      <button
+                        className="link"
+                        aria-label={`New password for ${p.name}`}
+                        aria-expanded={resetting === p.id}
+                        onClick={() => {
+                          setAdjusting(undefined)
+                          setResetting(resetting === p.id ? undefined : p.id)
+                        }}
+                      >
+                        New password
+                      </button>
+                    )}
+                    {p.id !== me.id && p.avatar?.startsWith('photo-') && (
+                      <button
+                        className="link"
+                        disabled={action.busy}
+                        onClick={() =>
+                          confirm(`Remove the picture of ${p.name}?`) &&
+                          void action.run(async () => {
+                            await api(`/admin/people/${p.id}/photo`, undefined, 'DELETE')
+                            await reload()
+                          })
+                        }
+                      >
+                        Remove picture
+                      </button>
+                    )}
+                  </span>
                 </span>
                 {p.id !== me.id && (
                   <button
@@ -59,6 +95,9 @@ export function HousePeople({ me, data, reload }: { me: any; data: any; reload: 
                   </button>
                 )}
               </div>
+              {adjusting === p.id && (
+                <Minutes person={p} close={() => setAdjusting(undefined)} done={reload} />
+              )}
               {resetting === p.id && <KidPassword person={p} close={() => setResetting(undefined)} />}
             </Fragment>
           ))}
@@ -73,6 +112,61 @@ export function HousePeople({ me, data, reload }: { me: any; data: any; reload: 
         </div>
       </section>
     </>
+  )
+}
+
+/** For a birthday, or a mistake to put right. The person sees the change and the reason in their ledger. */
+function Minutes({ person, close, done }: { person: any; close: () => void; done: () => Promise<void> }) {
+  const action = useAction()
+  const [way, setWay] = useState<'add' | 'take'>('add')
+  return (
+    <form
+      className="ask"
+      onSubmit={e => {
+        e.preventDefault()
+        const { minutes, reason } = Object.fromEntries(new FormData(e.currentTarget))
+        void action.run(async () => {
+          await api(`/admin/people/${person.id}/minutes`, {
+            minutes: way === 'add' ? Number(minutes) : -Number(minutes),
+            reason,
+          })
+          await done()
+          close()
+        })
+      }}
+    >
+      <Seg
+        label={`Change the minutes of ${person.name}`}
+        value={way}
+        options={[
+          ['add', 'Add'],
+          ['take', 'Take away'],
+        ]}
+        onChange={setWay}
+      />
+      <Field label="Minutes">
+        <input name="minutes" type="number" inputMode="numeric" required min={1} max={1000} step={1} />
+      </Field>
+      <Field label="Reason" hint={`${person.name} sees this in the ledger`}>
+        <input
+          name="reason"
+          required
+          minLength={2}
+          maxLength={60}
+          placeholder={way === 'add' ? 'Birthday' : 'Counted twice'}
+          autoComplete="off"
+        />
+      </Field>
+      <Err>{action.error}</Err>
+      <div className="btns">
+        <button className="b" disabled={action.busy}>
+          {way === 'add' ? 'Add minutes' : 'Take away'}
+        </button>
+        <button type="button" className="b alt" onClick={close}>
+          Never mind
+        </button>
+      </div>
+    </form>
   )
 }
 
