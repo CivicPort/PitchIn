@@ -58,7 +58,7 @@ export function Panel({ question, market, me, refresh }: any) {
   if (question.state === 'OPEN') {
     if (resolver || reviewer)
       return wrap(
-        `You are the ${resolver ? 'resolver' : 'reviewer'}`,
+        resolver && reviewer ? 'You decide this one' : `You are the ${resolver ? 'resolver' : 'reviewer'}`,
         <p key="p">You cannot bet on this one.</p>,
         resolver && (
           <div key="b" className="btns">
@@ -131,10 +131,7 @@ export function Panel({ question, market, me, refresh }: any) {
             {B('Hold for review', () => void post('approve', { ok: false }), 'bad')}
           </div>,
         )
-      : wrap(
-          `Waiting for ${question.reviewer}`,
-          <p key="p">A large payout needs a second person to approve it.</p>,
-        )
+      : wrap(`Waiting for ${question.reviewer}`, <p key="p">A large payout has to be approved first.</p>)
   if (question.state === 'REVIEW')
     return reviewer
       ? wrap(

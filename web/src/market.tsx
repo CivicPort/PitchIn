@@ -51,7 +51,9 @@ export function MarketPage({ id, me, refreshMe }: { id: number; me: any; refresh
           : question.fee_rate
             ? `Fee rate 0.0${question.fee_rate}, paid by the taker.`
             : 'No trading fee.'}{' '}
-        Resolver: {question.resolver}. Reviewer: {question.reviewer}.
+        {question.resolver_id === question.reviewer_id
+          ? `Decided by ${question.resolver}.`
+          : `Resolver: ${question.resolver}. Reviewer: ${question.reviewer}.`}
       </p>
       {question.chores && (
         <p>

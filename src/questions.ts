@@ -29,12 +29,14 @@ export const createQuestion = (creator: number, draft: NewQuestion) =>
       throw new Oops('Enter 2 to 8 different outcomes, or none for Yes or No.')
     if (outcomes.some(o => o.length > 60)) throw new Oops('Keep each outcome to 60 characters or fewer.')
     if (!(draft.closesAt.getTime() > Date.now())) throw new Oops('Choose a closing time in the future.')
-    if (draft.resolverId === draft.reviewerId)
-      throw new Oops('Choose two different people as resolver and reviewer.')
-    const staff = await one(db, 'select count(*) n from users where id=any($1) and not is_bot', [
+    const staff = await all(db, 'select id, role from users where id=any($1) and not is_bot', [
       [draft.resolverId, draft.reviewerId],
     ])
-    if (staff.n !== 2) throw new Oops('Choose a resolver and a reviewer from the list.')
+    if (staff.length !== new Set([draft.resolverId, draft.reviewerId]).size)
+      throw new Oops('Choose a resolver and a reviewer from the list.')
+    // A parent may do both, for homes with only one. Kids check each other.
+    if (staff.length === 1 && staff[0].role !== 'admin')
+      throw new Oops('Choose two different people as resolver and reviewer. Only an admin can be both.')
     // The lock keeps betting from being turned off halfway through opening a market.
     const { chores, betting, self_only, bet_cap } = await one(
       db,

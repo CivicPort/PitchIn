@@ -27,8 +27,8 @@ Needs Docker (or Podman's Docker mode), kind, kubectl, Helm, Node 24 or newer, a
 
 Open the page and pick a name and password. The first person to sign up is the admin, so do this
 before opening it to your Wi-Fi. Then add everyone else under **People** in **House**, as members or
-admins, or send them an invite or the family code. Each market needs a resolver and a reviewer, and neither can trade in it, so two
-people trading with each other means four accounts. The starter trader can stand in for one trader.
+admins, or send them an invite or the family code. Each market needs a resolver and a reviewer, and neither can trade in it. One
+admin can be both, so a single parent is enough. Otherwise they are two different people. The starter trader can stand in for one trader.
 
 ## Playing for chores
 

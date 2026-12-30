@@ -38,7 +38,10 @@ export function NewMarket({ me }: { me: any }) {
     })
   }
   const judges = (people ?? []).filter(p => p.id !== about)
-  const ranked = [...judges.filter(p => p.id !== me.id), ...judges.filter(p => p.id === me.id)]
+  // Parents first, and other people before yourself. The only parent does both jobs.
+  const rank = (p: any) => (p.role === 'admin' ? 0 : 2) + (p.id === me.id ? 1 : 0)
+  const ranked = [...judges].sort((a, b) => rank(a) - rank(b))
+  const parents = judges.filter(p => p.role === 'admin').length
   const pick = (name: string, start: number) => (
     <select key={name + about} name={name} defaultValue={ranked[start]?.id}>
       {judges.map(p => (
@@ -120,13 +123,15 @@ export function NewMarket({ me }: { me: any }) {
         )}
         <div className="two">
           <Field label="Category">
-            <select key={String(!!who)} name="category" defaultValue={who ? 'Other' : undefined}>
-              {Object.entries(me.settings.categories).map(([k, r]) => (
-                <option key={k} value={k}>
-                  {k}
-                  {!me.settings.chores && ` (fee rate ${r ? `0.0${r}` : '0'})`}
-                </option>
-              ))}
+            <select key={String(!!who)} name="category" defaultValue={who ? 'Self' : undefined}>
+              {Object.entries(me.settings.categories)
+                .filter(([k]) => who || k !== 'Self')
+                .map(([k, r]) => (
+                  <option key={k} value={k}>
+                    {k}
+                    {!me.settings.chores && ` (fee rate ${r ? `0.0${r}` : '0'})`}
+                  </option>
+                ))}
             </select>
           </Field>
           <Field label="Trading closes">
@@ -138,20 +143,20 @@ export function NewMarket({ me }: { me: any }) {
             {pick('resolver', 0)}
           </Field>
           <Field label="Reviewer" hint="Decides challenges">
-            {pick('reviewer', 1)}
+            {pick('reviewer', parents === 1 ? 0 : 1)}
           </Field>
         </div>
         <p className="mute">
-          Neither the resolver nor the reviewer can bet on this. Questions and outcomes cannot be changed
-          later.
+          An admin can do both. Whoever does either cannot bet on this. Questions and outcomes cannot be
+          changed later.
         </p>
         {who && me.role !== 'admin' && (
           <p>An admin has to approve this before you can bet. Your minutes stay with you until then.</p>
         )}
-        {judges.length < 2 && (
+        {judges.length < 2 && !parents && (
           <p>
             {who
-              ? `This needs two people besides ${who.name}, to post and check the result.`
+              ? `This needs an admin or two other people besides ${who.name}, to post and check the result.`
               : 'Invite at least one more person first.'}
           </p>
         )}

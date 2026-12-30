@@ -43,8 +43,10 @@ export const config = {
   secondAdminFrom: num('SECOND_ADMIN_FROM_USD', 5_000) * USD,
   maxOpenOrders: num('MAX_OPEN_ORDERS', 50),
 }
-// Taker fee rates in hundredths, as published by Polymarket on 2026-12-29.
+// Taker fee rates in hundredths, as published by Polymarket on 2026-12-29. The first two are our own and cost nothing.
 export const categories: Record<string, number> = {
+  Self: 0, // bets about someone in the family
+  Education: 0,
   Sports: 5,
   Elections: 5,
   Finance: 5,

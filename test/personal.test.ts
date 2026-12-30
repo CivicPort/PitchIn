@@ -3,7 +3,16 @@ import { after, test } from 'node:test'
 import { results, setBetCap, setBetting, turnChores } from '../src/chores.ts'
 import { USD } from '../src/config.ts'
 import { all, one, pool } from '../src/db.ts'
-import { closeEarly, createQuestion, decideSelfBet, postResult, stopBetting, tick } from '../src/questions.ts'
+import {
+  challenge,
+  closeEarly,
+  createQuestion,
+  decideSelfBet,
+  postResult,
+  rule,
+  stopBetting,
+  tick,
+} from '../src/questions.ts'
 import { addStarter, addStarterFor, runStarters } from '../src/starter.ts'
 import { clean, hold, market, minutes, order, person, state, wallet } from './helpers.ts'
 after(() => pool.end())
@@ -29,7 +38,7 @@ async function room(steve: number, over: object = {}, creator = steve, asked = f
   const reviewer = await person(0)
   const q = await createQuestion(creator, {
     title: 'Will Steve clean his room by Friday?',
-    category: 'Other',
+    category: 'Self',
     closesAt: new Date(Date.now() + 3600e3),
     outcomes: [],
     resolverId: resolver,
@@ -69,6 +78,23 @@ test('bets about a person have rules on who opens and decides them', async () =>
   await assert.rejects(room(steve, { reviewerId: steve }), /cannot decide the result/)
   await assert.rejects(room(steve, { outcomes: ['a', 'b'] }), /Yes or No question/)
   await assert.rejects(room(steve, { maxStake: 31 }), /highest limit allowed is 30/)
+})
+test('one parent can post the result and decide a challenge, but a kid cannot do both', async () => {
+  const [kid, sis, mom] = [await person(0, 50), await person(0, 50), await parent()]
+  await assert.rejects(room(kid, { resolverId: sis, reviewerId: sis }), /Only an admin can be both/)
+  await assert.rejects(room(kid, { resolverId: 999_999, reviewerId: 999_999 }), /from the list/)
+  const { q, m } = await room(kid, { resolverId: mom, reviewerId: mom }, kid, true)
+  await decideSelfBet(q, mom, true)
+  await assert.rejects(order(mom, m, 'buy', 'N', 50, 10), /cannot bet on this/)
+  await order(sis, m, 'buy', 'N', 50, 10)
+  await order(kid, m, 'buy', 'Y', 50, 10)
+  await closeEarly(q, mom)
+  await postResult(q, mom, 1)
+  await challenge(q, kid, 'I did clean it')
+  await assert.rejects(rule(q, kid, 0), /Only the reviewer/)
+  await rule(q, mom, 0)
+  assert.deepEqual([await minutes(kid), await minutes(sis)], [55, 45])
+  await clean()
 })
 test('a bet on yourself waits for an admin, and no minutes move before that', async () => {
   const steve = await person(0, 50)

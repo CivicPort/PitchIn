@@ -289,7 +289,7 @@ await assert.rejects(make(), { status: 409 })
 {
   const pledge = await admin.call('/questions', {
     title: 'Will Riley read tonight?',
-    category: 'Other',
+    category: 'Education',
     closesAt: new Date(Date.now() + 3600e3).toISOString(),
     outcomes: [],
     resolverId: jordan.id,
