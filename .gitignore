@@ -13,3 +13,4 @@ deploy/aws/.terraform/
 *.tfvars
 *.tfplan
 deploy.env
+releases/

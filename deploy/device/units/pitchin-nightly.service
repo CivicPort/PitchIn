@@ -1,0 +1,8 @@
+[Unit]
+Description=Pitch In nightly backup and update
+After=pitchin.service network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/opt/pitchin/run nightly
+TimeoutStartSec=2h

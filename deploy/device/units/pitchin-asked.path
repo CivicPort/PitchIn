@@ -1,0 +1,6 @@
+[Unit]
+Description=Notices when someone presses Update now
+[Path]
+PathExists=/opt/pitchin/asks/now
+[Install]
+WantedBy=multi-user.target

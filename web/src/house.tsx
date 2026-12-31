@@ -1,3 +1,4 @@
+import { DeviceUpdates } from './device.tsx'
 import { HouseBank } from './house-bank.tsx'
 import { HouseBetting } from './house-betting.tsx'
 import { HouseChores } from './house-chores.tsx'
@@ -60,6 +61,7 @@ export function House({
                 {me.license && <License license={me.license} ends={me.trialEnds} />}
                 <PlaySwitch me={me} done={() => void refresh()} />
                 <LedgerCheck audit={data.audit} reload={reload} />
+                <DeviceUpdates />
               </div>
             </section>
           </>
@@ -90,6 +92,7 @@ export function House({
         <div className="cols even">
           <PlaySwitch me={me} done={() => void refresh()} />
           <LedgerCheck audit={data.audit} reload={reload} />
+          <DeviceUpdates />
         </div>
       )}
     </>

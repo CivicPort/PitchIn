@@ -13,5 +13,8 @@ COPY --from=build /app/dist ./dist
 COPY package.json ./
 COPY migrations ./migrations
 COPY src ./src
+# What a device needs to run this version. See docs/DEVICE.md.
+COPY compose.yaml ./device/
+COPY deploy/device ./device
 USER 1000
 CMD ["node", "src/server.ts"]

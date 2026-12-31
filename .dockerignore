@@ -11,5 +11,8 @@ simple.env*
 mail.env
 server.env*
 backup.env
-deploy
+deploy/*
+!deploy/device
+releases
+CAD
 deploy.env

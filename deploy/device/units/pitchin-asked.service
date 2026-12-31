@@ -1,0 +1,6 @@
+[Unit]
+Description=Pitch In update someone asked for
+[Service]
+Type=oneshot
+ExecStart=/opt/pitchin/run asked
+TimeoutStartSec=2h
