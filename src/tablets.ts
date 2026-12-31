@@ -39,9 +39,26 @@ export const faces = () =>
       from users where not is_bot order by role='admin', lower(name)`,
   )
 
+/** The ones a brother or sister tries first. */
+function checkNewPin(pin: string) {
+  if (!/^\d{4}$/.test(pin)) throw new Oops('Use a PIN of 4 numbers.')
+  if (/^(\d)\1{3}$/.test(pin) || '01234567890'.includes(pin) || '09876543210'.includes(pin))
+    throw new Oops('That PIN is too easy to guess. Pick another one.')
+}
+/** A kid picks their first PIN. They came in with their password, because nothing else lets them in yet. */
+export async function choosePin(user: number, pin: string) {
+  checkNewPin(pin)
+  const { rowCount } = await pool.query(
+    `update users set tablet_way='pin', pin=$2, pin_tries=0, pin_locked_until=null
+      where id=$1 and role='member' and tablet_way='new'`,
+    [user, await hashPassword(pin)],
+  )
+  if (!rowCount) throw new Oops('Ask a parent to change your PIN.', 403)
+}
+
 /** A parent chooses how a kid gets in. What the kid had open on a tablet closes. */
 export async function setWay(user: number, way: Way, pin = '') {
-  if (way === 'pin' && !/^\d{4}$/.test(pin)) throw new Oops('Use a PIN of 4 numbers.')
+  if (way === 'pin') checkNewPin(pin)
   const hash = way === 'pin' ? await hashPassword(pin) : null
   await tx(async db => {
     const { rowCount } = await db.query(
@@ -85,7 +102,7 @@ export async function enter(tablet: number, user: number, typed: { pin?: string;
   if (!person) throw new Oops('Person not found.', 404)
   let pin: string | null = null
   if (typed.password !== undefined) await checkOwnPassword(user, typed.password)
-  else if (person.role === 'admin' || person.tablet_way === 'password')
+  else if (person.role === 'admin' || ['new', 'password'].includes(person.tablet_way))
     throw new Oops('This needs your password.', 403)
   else if (person.tablet_way === 'pin') pin = await checkPin(user, typed.pin ?? '')
   const token = newToken()

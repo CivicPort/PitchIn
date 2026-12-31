@@ -4,7 +4,7 @@ import { api, useAction } from './lib.ts'
 import { Err, Field } from './parts.tsx'
 import { SignIn } from './signin.tsx'
 
-type Face = { id: number; name: string; avatar: string | null; way: 'password' | 'pin' | 'tap' }
+type Face = { id: number; name: string; avatar: string | null; way: 'new' | 'password' | 'pin' | 'tap' }
 
 /** Before anyone is signed in: everyone's faces on a family tablet, and the usual page on any other device. */
 export function Door({ done }: { done: () => void }) {
@@ -106,24 +106,6 @@ function GetIn({
     const timer = setTimeout(back, AWAY)
     return () => clearTimeout(timer)
   }, [pin, password, typing, busy])
-  const press = (key: string) => {
-    if (busy) return
-    if (key === 'Backspace') return setPin(pin.slice(0, -1))
-    if (!/^\d$/.test(key) || pin.length > 3) return
-    const now = pin + key
-    setPin(now)
-    if (now.length === 4) void enter({ pin: now }).then(() => setPin(''))
-  }
-  const pressed = useRef(press)
-  pressed.current = press
-  useEffect(() => {
-    if (typing) return
-    const key = (e: KeyboardEvent) => {
-      if (!e.ctrlKey && !e.metaKey && !e.altKey) pressed.current(e.key)
-    }
-    addEventListener('keydown', key)
-    return () => removeEventListener('keydown', key)
-  }, [typing])
   return (
     <main className="faces">
       <Avatar person={person} size={132} />
@@ -156,30 +138,13 @@ function GetIn({
       ) : (
         <>
           <p>Enter your PIN</p>
-          <div className="dots" role="status">
-            <span className="sr">{pin.length} of 4 entered</span>
-            {[0, 1, 2, 3].map(i => (
-              <i key={i} className={i < pin.length ? 'on' : ''} />
-            ))}
-          </div>
-          <Err>{error}</Err>
-          <div className="pad">
-            {['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'Backspace'].map(key =>
-              key ? (
-                <button
-                  type="button"
-                  key={key}
-                  disabled={busy}
-                  aria-label={key === 'Backspace' ? 'Delete' : undefined}
-                  onClick={() => press(key)}
-                >
-                  {key === 'Backspace' ? '⌫' : key}
-                </button>
-              ) : (
-                <span key="gap" />
-              ),
-            )}
-          </div>
+          <Pad
+            busy={busy}
+            pin={pin}
+            setPin={setPin}
+            error={error}
+            full={now => void enter({ pin: now }).then(() => setPin(''))}
+          />
         </>
       )}
       <div className="ways">
@@ -191,6 +156,106 @@ function GetIn({
             Use my password instead
           </button>
         )}
+      </div>
+    </main>
+  )
+}
+
+/** Four dots and the numbers. A keyboard works too. */
+function Pad({
+  pin,
+  setPin,
+  full,
+  busy,
+  error,
+}: {
+  pin: string
+  setPin: (pin: string) => void
+  full: (pin: string) => void // called with all 4
+  busy: boolean
+  error: string
+}) {
+  const press = (key: string) => {
+    if (busy) return
+    if (key === 'Backspace') return setPin(pin.slice(0, -1))
+    if (!/^\d$/.test(key) || pin.length > 3) return
+    setPin(pin + key)
+    if (pin.length === 3) full(pin + key)
+  }
+  const pressed = useRef(press)
+  pressed.current = press
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) pressed.current(e.key)
+    }
+    addEventListener('keydown', key)
+    return () => removeEventListener('keydown', key)
+  }, [])
+  return (
+    <>
+      <div className="dots" role="status">
+        <span className="sr">{pin.length} of 4 entered</span>
+        {[0, 1, 2, 3].map(i => (
+          <i key={i} className={i < pin.length ? 'on' : ''} />
+        ))}
+      </div>
+      <Err>{error}</Err>
+      <div className="pad">
+        {['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'Backspace'].map(key =>
+          key ? (
+            <button
+              type="button"
+              key={key}
+              disabled={busy}
+              aria-label={key === 'Backspace' ? 'Delete' : undefined}
+              onClick={() => press(key)}
+            >
+              {key === 'Backspace' ? '⌫' : key}
+            </button>
+          ) : (
+            <span key="gap" />
+          ),
+        )}
+      </div>
+    </>
+  )
+}
+
+/** The first time a kid is on a family tablet, after their password: they pick a PIN, twice to be sure. */
+export function ChoosePin({ me, done, later }: { me: any; done: () => void; later: () => void }) {
+  const [first, setFirst] = useState('')
+  const [pin, setPin] = useState('')
+  const action = useAction()
+  const full = (now: string) => {
+    setPin('')
+    action.setError('')
+    if (!first) return setFirst(now)
+    setFirst('')
+    if (now !== first) return action.setError('Those were not the same. Start again.')
+    void action.run(async () => {
+      await api('/tablet/pin', { pin: now })
+      done()
+    })
+  }
+  return (
+    <main className="faces">
+      <Avatar person={me} size={132} />
+      <h1>{first ? 'Type it once more' : 'Pick a PIN'}</h1>
+      <p>
+        {first
+          ? 'So you are sure you know it.'
+          : '4 numbers only you know. Next time you use it here instead of your password.'}
+      </p>
+      <Pad pin={pin} setPin={setPin} full={full} busy={action.busy} error={action.error} />
+      <div className="ways">
+        {first && (
+          <button className="link" onClick={() => (setFirst(''), setPin(''))}>
+            Pick a different one
+          </button>
+        )}
+        <button className="link" onClick={later}>
+          Not now
+        </button>
       </div>
     </main>
   )

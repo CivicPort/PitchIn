@@ -45,6 +45,12 @@ export function tabletRoutes(app: FastifyInstance) {
     await tablets.stay((await sessionFrom(request))!.token)
     return { ok: true }
   })
+  app.post('/api/tablet/pin', { schema: body({ pin: str(4) }) }, async request => {
+    if (!request.tablet) throw new Oops('Do this on the family tablet.', 403)
+    await tablets.choosePin(request.user.id, input<{ pin: string }>(request).pin)
+    changed(0)
+    return { ok: true }
+  })
 
   app.get('/api/admin/tablets', { preHandler: admin }, async request => {
     const list = await tablets.listTablets()

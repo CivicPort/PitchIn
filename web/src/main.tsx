@@ -22,7 +22,7 @@ import { Account } from './account.tsx'
 import { Avatar } from './avatar.tsx'
 import { NewPassword } from './reset.tsx'
 import { Results } from './results.tsx'
-import { Door, Idle } from './faces.tsx'
+import { ChoosePin, Door, Idle } from './faces.tsx'
 import './style.css'
 
 /** The family and code in a link for choosing a new password. */
@@ -46,6 +46,7 @@ function App() {
     if (opened) setLink(opened)
   }, [route])
   const [kid, setKid] = useState<any>() // whose pages a parent is looking at
+  const [later, setLater] = useState(false) // a kid on a family tablet picks a PIN another time
   const asks = useRef(0)
   const refreshMe = () => {
     const ask = ++asks.current // only the newest answer counts, so it is never someone else's
@@ -60,6 +61,7 @@ function App() {
   useEffect(() => {
     refreshMe()
     const out = () => {
+      setLater(false)
       asks.current++ // an answer still on its way is about the person who left
       lookAt(null)
       setKid(undefined)
@@ -140,6 +142,13 @@ function App() {
       <>
         <Paused me={me} logOut={me.tablet ? leave : logOut} />
         {me.tablet && <Idle leave={leave} />}
+      </>
+    )
+  if (me.choosePin && !kid && !later)
+    return (
+      <>
+        <ChoosePin me={me} done={refreshMe} later={() => setLater(true)} />
+        <Idle leave={leave} />
       </>
     )
   const locked = me.tablet && me.role !== 'admin' // a kid on a family tablet changes no settings

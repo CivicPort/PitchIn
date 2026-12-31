@@ -60,7 +60,8 @@ export function Tablets() {
           >
             <p>
               Do this on the tablet itself. You are logged out here, and need your password to get back in.
-              Kids use their PIN, which you choose next to their name, or their password until they have one.
+              Kids type their password the first time, and then pick a PIN. You can also choose one next to
+              their name.
             </p>
             <Field label="Name of the tablet">
               <input name="name" required maxLength={30} defaultValue="Kitchen tablet" autoComplete="off" />
@@ -88,7 +89,7 @@ export function KidPin({
   done: () => Promise<void>
 }) {
   const action = useAction()
-  const [way, setWay] = useState<Way>(person.tablet_way === 'tap' ? 'tap' : 'pin')
+  const [way, setWay] = useState<Way>(person.tablet_way === 'new' ? 'pin' : person.tablet_way)
   return (
     <form
       className="ask"

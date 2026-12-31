@@ -56,7 +56,7 @@ export function readingRoutes(app: FastifyInstance) {
     }
     const person = await one(
       pool,
-      `select u.id, u.name, u.role, u.avatar, u.color, ${users.PLAYS} plays, w.balance wallet, h.balance hold, mw.balance minutes,
+      `select u.id, u.name, u.role, u.avatar, u.color, u.tablet_way, ${users.PLAYS} plays, w.balance wallet, h.balance hold, mw.balance minutes,
         mh.balance minutes_hold,
         (select count(*)::int from chore_done where user_id=u.id and status='assigned') todo, u.paused_until,
         case when u.next_limit_at<=now() then u.next_daily_limit else u.daily_limit end daily_limit,
@@ -73,9 +73,11 @@ export function readingRoutes(app: FastifyInstance) {
     const unsettled = (
       await one(pool, `select exists (select 1 from questions where state not in ('PAID','VOID')) x`)
     ).x
+    const { tablet_way, ...shown } = person
     return {
-      ...person,
+      ...shown,
       tablet: !!request.tablet,
+      choosePin: !!request.tablet && !parent && tablet_way === 'new',
       waiting: parent ? await waitingFor(request.user.id) : 0,
       trialEnds: (parent && request.family.trialEnds) || null,
       license: parent && config.manyFamilies ? { status: request.family.status, contact } : null,

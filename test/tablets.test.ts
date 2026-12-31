@@ -80,7 +80,7 @@ test('only a parent makes a tablet, and it signs them out there', async () => {
   assert.equal(seen.tablet, 'Kitchen')
   assert.deepEqual(
     seen.people.map((p: any) => [p.name, p.way]),
-    ['Ana', 'Ben', 'Tot', 'Dad', 'Mom'].map(name => [name, 'password']),
+    ['Ana', 'Ben', 'Tot', 'Dad', 'Mom'].map((name, i) => [name, i < 3 ? 'new' : 'password']),
   )
   assert.deepEqual(Object.keys(seen.people[0]).sort(), ['avatar', 'id', 'name', 'way'])
   // Being a family tablet opens nothing by itself.
@@ -129,6 +129,31 @@ test('a kid without a PIN uses their password, or just taps when a parent chose 
   assert.equal((await setWay('Tot', 'tap')).status, 200)
   assert.equal((await enter('Tot')).status, 200)
   assert.equal((await enter('Tot', {}, {})).status, 404)
+})
+
+test('the first time, a kid picks a PIN after their password', async () => {
+  const pick = (cookies: Record<string, string>, pin: string) => ask(cookies, 'POST', '/tablet/pin', { pin })
+  const me = async (cookies: Record<string, string>) => (await ask(cookies, 'GET', '/me')).data
+  const { cookies } = await enter('Ben', { password: PASS })
+  assert.equal((await me(cookies)).choosePin, true)
+  const phone = await login('Ben')
+  assert.equal((await me(phone)).choosePin, false)
+  assert.equal((await pick(phone, '7305')).status, 403)
+  assert.equal((await pick(tablet, '7305')).status, 401)
+  for (const easy of ['1111', '1234', '4321', '7890', '12', 'abcd'])
+    assert.equal((await pick(cookies, easy)).status, 400, easy)
+  assert.equal((await pick(cookies, '7305')).status, 200)
+  assert.equal((await me(cookies)).choosePin, false) // and they stay in
+  assert.equal((await pick(cookies, '7306')).status, 403) // from now on a parent changes it
+  assert.equal((await enter('Ben', { pin: '7305' })).status, 200)
+  // Not for parents, nor when a parent chose something else.
+  const mum = (await enter('Mom', { password: PASS })).cookies
+  assert.equal((await me(mum)).choosePin, false)
+  assert.equal((await pick(mum, '7305')).status, 403)
+  await setWay('Ben', 'password')
+  const again = (await enter('Ben', { password: PASS })).cookies
+  assert.equal((await me(again)).choosePin, false)
+  assert.equal((await pick(again, '7305')).status, 403)
 })
 
 test('guessing stops after 5 wrong tries, also when they come all at once', async () => {

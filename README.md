@@ -171,8 +171,8 @@ and turn it off on Wi-Fi you share with strangers.
 A shared tablet can show everyone's faces, and each person taps their own. On the tablet, a parent logs in, opens
 **Family** and chooses **Use this device as a family tablet**. That logs them out and leaves the faces.
 
-- **Kids** use a 4-number PIN, which a parent sets with **Tablet PIN** next to their name. Until then they use their
-  password. A parent can also choose **Just tap** for a young child, and then anyone holding the tablet can be them.
+- **Kids** type their password the first time, and then pick a 4-number PIN. A parent can choose or change it with
+  **Tablet PIN** next to their name. A parent can also choose **Just tap** for a young child, and then anyone holding the tablet can be them.
 - **Parents** always need their password.
 - It goes back to the faces with **Done**, or after 2 minutes without a touch. The server ends it after 3.
 - A PIN works only on a family tablet. After 5 wrong tries it rests for 5 minutes, then longer each time.
