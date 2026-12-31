@@ -14,7 +14,7 @@ export function adminRoutes(app: FastifyInstance) {
   app.get('/api/admin', { preHandler: admin }, async () => ({
     people: await all(
       pool,
-      `select u.id, u.name, u.role, u.avatar, ${users.PLAYS} plays, a.balance wallet, b.balance minutes from users u
+      `select u.id, u.name, u.role, u.avatar, u.tablet_way, ${users.PLAYS} plays, a.balance wallet, b.balance minutes from users u
         join accounts a on a.user_id=u.id and a.kind='wallet' and not a.chores
         join accounts b on b.user_id=u.id and b.kind='wallet' and b.chores where not is_bot
           order by lower(u.name)`,
@@ -108,6 +108,8 @@ export function adminRoutes(app: FastifyInstance) {
         `update users set role=$2, i_play=(role='member' or i_play) where id=$1 and not is_bot`,
         [id(request), input<any>(request).role],
       )
+      // They may have come in with a PIN, which is not enough for a parent.
+      await pool.query('delete from sessions where user_id=$1 and tablet_id is not null', [id(request)])
       return { ok: true }
     },
   )

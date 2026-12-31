@@ -52,7 +52,7 @@ export function readingRoutes(app: FastifyInstance) {
     const contact = parent && config.manyFamilies ? await platform.contact() : null
     if (stopped(request.family)) {
       const { status, note } = request.family
-      return { ...request.user, paused: parent ? { status, note, contact } : {} }
+      return { ...request.user, tablet: !!request.tablet, paused: parent ? { status, note, contact } : {} }
     }
     const person = await one(
       pool,
@@ -75,6 +75,7 @@ export function readingRoutes(app: FastifyInstance) {
     ).x
     return {
       ...person,
+      tablet: !!request.tablet,
       waiting: parent ? await waitingFor(request.user.id) : 0,
       trialEnds: (parent && request.family.trialEnds) || null,
       license: parent && config.manyFamilies ? { status: request.family.status, contact } : null,

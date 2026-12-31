@@ -6,6 +6,7 @@ declare module 'fastify' {
   interface FastifyRequest {
     user: { id: number; name: string; role: string }
     family: Family
+    tablet: number | null // the family tablet they are on, if it is one
   }
 }
 export const int = (minimum = 1, maximum = Number.MAX_SAFE_INTEGER) => ({ type: 'integer', minimum, maximum })

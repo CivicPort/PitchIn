@@ -16,7 +16,8 @@ import { choreRoutes } from './routes/chores.ts'
 import { mayOpenPlatform, platformOnly, platformRoutes, signUpRoute } from './routes/platform.ts'
 import { readingRoutes } from './routes/reading.ts'
 import { lookAs } from './routes/shared.ts'
-import { sessionFrom, signInRoutes } from './routes/signin.ts'
+import { sessionFrom, signInRoutes, tabletFrom } from './routes/signin.ts'
+import { tabletRoutes } from './routes/tablets.ts'
 import { tradingRoutes } from './routes/trading.ts'
 import * as users from './users.ts'
 
@@ -35,8 +36,12 @@ await app.register(limit, {
 })
 
 // These need no account. A paused family can still open the second list, which is enough to say that it is paused.
-const OPEN = ['/api/login', '/api/register', '/api/name', '/api/families', '/api/forgot', '/api/reset']
-const WHILE_PAUSED = ['/api/me', '/api/logout', '/api/stream']
+const OPEN = [
+  ...['/api/login', '/api/register', '/api/name', '/api/families', '/api/forgot', '/api/reset'],
+  ...['/api/tablet', '/api/tablet/enter'],
+]
+const WHILE_PAUSED = ['/api/me', '/api/logout', '/api/stream', '/api/tablet/stay']
+const PHOTO = '/api/people/:id/photo/:version'
 app.addHook('onRequest', async (request, reply) => {
   reply
     .header('x-content-type-options', 'nosniff')
@@ -57,10 +62,21 @@ app.addHook('onRequest', async (request, reply) => {
   if (OPEN.includes(route)) return
   const session = await sessionFrom(request)
   const user = session && (await inFamily(session.family, () => users.sessionUser(pool, session.token)))
+  // A family tablet shows everyone's picture before anyone is signed in.
+  const tablet = !user && route === PHOTO && (await tabletFrom(request))
+  if (tablet) {
+    request.family = tablet.family
+    return
+  }
   if (!user) throw new Oops('Please log in.', 401)
   if (stopped(session.family) && !WHILE_PAUSED.includes(route))
     throw new Oops('This family is paused. Ask a parent.', 403)
-  request.user = user
+  const { tablet: on, ...person } = user
+  // A PIN is enough to play, but not to change how someone gets in or looks everywhere else.
+  if (on && user.role !== 'admin' && request.method !== 'GET' && route.startsWith('/api/account/'))
+    throw new Oops('Change this on your own device, not on the family tablet.', 403)
+  request.user = person
+  request.tablet = on
   request.family = session.family
   await lookAs(request, kid => inFamily(session.family, () => users.kidUser(pool, kid)))
 })
@@ -90,6 +106,7 @@ choreRoutes(app)
 bankRoutes(app)
 adminRoutes(app)
 accountRoutes(app)
+tabletRoutes(app)
 platformRoutes(app)
 signUpRoute(app)
 

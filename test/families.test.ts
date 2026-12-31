@@ -27,6 +27,7 @@ const routes = await Promise.all([
   import('../src/routes/bank.ts').then(m => m.bankRoutes),
   import('../src/routes/admin.ts').then(m => m.adminRoutes),
   import('../src/routes/account.ts').then(m => m.accountRoutes),
+  import('../src/routes/tablets.ts').then(m => m.tabletRoutes),
 ])
 type Family = { id: number; schema: string }
 
@@ -272,6 +273,40 @@ test('people change their own password and picture, and only their family sees i
   assert.equal((await ask(mom, 'GET', photo)).status, 404)
   assert.equal(await avatar(), null)
 })
+test('a family tablet shows and opens only its own family', async () => {
+  const { cookie: dad } = await ask('', 'POST', '/api/login', {
+    family: 'smith-home',
+    name: 'Mom',
+    password: PASS,
+  })
+  const made = await fetch(BASE + '/api/admin/tablets', {
+    method: 'POST',
+    headers: { cookie: dad, 'x-pitchin': '1', 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'Kitchen' }),
+  })
+  assert.equal(made.status, 200)
+  const tablet = made.headers
+    .getSetCookie()
+    .find(c => c.startsWith('tablet='))!
+    .split(';')[0]
+  assert.match(tablet, new RegExp(`^tablet=${smith.id}\\.`))
+  const seen = await ask(tablet, 'GET', '/api/tablet')
+  assert.match(seen.text, /"Sam"/)
+  assert.ok(!seen.text.includes(MARK))
+  // Its token means nothing in another family, and it is no session.
+  const moved = tablet.replace(`=${smith.id}.`, `=${jones.id}.`)
+  assert.deepEqual(JSON.parse((await ask(moved, 'GET', '/api/tablet')).text), { tablet: null })
+  assert.equal((await ask(tablet.replace('tablet=', 'session='), 'GET', '/api/me')).status, 401)
+  // A person's number in the Jones family that the Smith family does not have.
+  const other = await inFamily(jones, () => one(pool, 'select max(id) id from users'))
+  const enter = (user: number, password: string) =>
+    ask(tablet, 'POST', '/api/tablet/enter', { user, password })
+  assert.equal((await enter(other.id, PASS)).status, 404)
+  const { id } = await inFamily(smith, () => one(pool, `select id from users where name='Sam'`))
+  const open = await enter(id, PASS)
+  assert.match(open.cookie, new RegExp(`^session=${smith.id}\\.`))
+  assert.match((await ask(open.cookie, 'GET', '/api/me')).text, /"tablet":true/)
+})
 test('no route shows or changes anything of another family', async () => {
   // The routes list themselves, so a new one is covered without being added here.
   const found: { method: string; url: string; schema: any }[] = []
@@ -300,6 +335,7 @@ test('no route shows or changes anything of another family', async () => {
   const answers = new Map<string, Set<number>>()
   for (const { method, url, schema } of found) {
     if (url === '/api/logout' || url === '/api/register' || url === '/api/login') continue
+    if (method === 'POST' && url === '/api/admin/tablets') continue // signs the parent out. It has its own test
     for (const id of url.includes(':') ? [1, 2, 3, 4, 6, 9, 13, 15] : [1, 4, 13])
       for (const cookie of [mom, sam]) {
         const body =

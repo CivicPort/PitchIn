@@ -22,7 +22,7 @@ import { Account } from './account.tsx'
 import { Avatar } from './avatar.tsx'
 import { NewPassword } from './reset.tsx'
 import { Results } from './results.tsx'
-import { SignIn } from './signin.tsx'
+import { Door, Idle } from './faces.tsx'
 import './style.css'
 
 /** The family and code in a link for choosing a new password. */
@@ -60,6 +60,7 @@ function App() {
   useEffect(() => {
     refreshMe()
     const out = () => {
+      asks.current++ // an answer still on its way is about the person who left
       lookAt(null)
       setKid(undefined)
       setMe(null)
@@ -118,7 +119,7 @@ function App() {
         </button>
       </main>
     )
-  if (!me) return <SignIn done={refreshMe} />
+  if (!me) return <Door done={refreshMe} />
   const logOut = () =>
     void api('/logout', {})
       .then(() => {
@@ -126,7 +127,22 @@ function App() {
         setMe(null)
       })
       .catch(refreshMe)
-  if (me.paused) return <Paused me={me} logOut={logOut} />
+  /** On a family tablet, back to everyone's faces, also from a kid's pages a parent is looking at. */
+  const leave = async () => {
+    lookAt(null)
+    // Waits, so a late answer cannot log out whoever comes next. If it never arrives, the server ends it soon anyway.
+    await Promise.race([api('/logout', {}).catch(() => {}), new Promise(done => setTimeout(done, 3000))])
+    location.hash = ''
+    dispatchEvent(new Event('signed-out'))
+  }
+  if (me.paused)
+    return (
+      <>
+        <Paused me={me} logOut={me.tablet ? leave : logOut} />
+        {me.tablet && <Idle leave={leave} />}
+      </>
+    )
+  const locked = me.tablet && me.role !== 'admin' // a kid on a family tablet changes no settings
   const marketRoute = route.match(/^\/q\/(\d+)$/)
   const kidRoute = route.match(/^\/kid\/(\d+)$/)
   const over = !me.settings.betting && !me.settings.unsettled // betting is off and every market is settled
@@ -184,9 +200,9 @@ function App() {
           </a>
           <Menu
             count={home ? todo : 0}
-            logOut={kid ? () => look(undefined) : logOut}
+            logOut={kid ? () => look(undefined) : me.tablet ? undefined : logOut}
             leave={kid ? 'Stop looking' : undefined}
-            settings={kid ? undefined : '/me'}
+            settings={kid || locked ? undefined : '/me'}
           >
             {tabs.map(([h, t]) => (
               <a key={h} href={`#${h}`} aria-current={isOn(h) ? 'page' : undefined}>
@@ -237,12 +253,17 @@ function App() {
           {/* A parent who looks at a kid's pages does not get into the kid's own settings. */}
           <a
             className="who"
-            href={kid ? undefined : '#/me'}
-            aria-label={`Your settings, ${me.name}`}
+            href={kid || locked ? undefined : '#/me'}
+            aria-label={locked ? me.name : `Your settings, ${me.name}`}
             aria-current={page === '/me' ? 'page' : undefined}
           >
             <Avatar person={me} />
           </a>
+          {me.tablet && (
+            <button className="b done" onClick={leave}>
+              Done
+            </button>
+          )}
         </div>
       </header>
       <main>
@@ -263,6 +284,8 @@ function App() {
           <Kid key={kidRoute[1]} id={+kidRoute[1]} me={me} look={look} />
         ) : page === '/me' && kid ? (
           <p>This page is only for {kid.name}.</p>
+        ) : page === '/me' && locked ? (
+          <p>Change your settings on your own device. This tablet is for everyone.</p>
         ) : page === '/results' ? (
           <Results me={me} />
         ) : page === '/ledger' ? (
@@ -300,6 +323,7 @@ function App() {
           <Markets me={me} />
         )}
       </main>
+      {me.tablet && <Idle leave={leave} />}
       {!kid && <Cheers cheers={me.cheers} done={refreshMe} />}
       <footer>{kid ? `Looking at the pages of ${kid.name}.` : `Signed in as ${me.name}.`}</footer>
     </>

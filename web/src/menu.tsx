@@ -10,7 +10,7 @@ export function Menu({
   children,
 }: {
   count?: number
-  logOut: () => void
+  logOut?: () => void // not there on a family tablet, which has its own button
   settings?: string // the address of the person's own page, if they have one
   leave?: string // what the last button says
   children: ReactNode
@@ -73,13 +73,17 @@ export function Menu({
             Your settings
           </a>
         )}
-        <button type="button" className="logout" onClick={logOut}>
+        {logOut && (
+          <button type="button" className="logout" onClick={logOut}>
+            {leave}
+          </button>
+        )}
+      </nav>
+      {logOut && (
+        <button type="button" className="link logout" onClick={logOut}>
           {leave}
         </button>
-      </nav>
-      <button type="button" className="link logout" onClick={logOut}>
-        {leave}
-      </button>
+      )}
     </>
   )
 }

@@ -138,10 +138,10 @@ export const endSession = (db: Db, token: string) =>
 export const sessionUser = (db: Db, token: string) =>
   one(
     db,
-    `select u.id, u.name, u.role from sessions s join users u on u.id=s.user_id
+    `select u.id, u.name, u.role, s.tablet_id tablet from sessions s join users u on u.id=s.user_id
   where s.token_hash=$1 and s.expires_at>now()`,
     [sha(token)],
-  ) as Promise<{ id: number; name: string; role: string } | undefined>
+  ) as Promise<{ id: number; name: string; role: string; tablet: number | null } | undefined>
 
 /** Someone who is not a parent, ready to be looked at by one. */
 export const kidUser = (db: Db, id: number) =>

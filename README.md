@@ -166,6 +166,19 @@ router can give this Mac a new one. The Mac has to be awake. Only the web page i
 on the Wi-Fi can reach the login page, and the connection is not encrypted, so use a password you use nowhere else,
 and turn it off on Wi-Fi you share with strangers.
 
+## A tablet for everyone
+
+A shared tablet can show everyone's faces, and each person taps their own. On the tablet, a parent logs in, opens
+**Family** and chooses **Use this device as a family tablet**. That logs them out and leaves the faces.
+
+- **Kids** use a 4-number PIN, which a parent sets with **Tablet PIN** next to their name. Until then they use their
+  password. A parent can also choose **Just tap** for a young child, and then anyone holding the tablet can be them.
+- **Parents** always need their password.
+- It goes back to the faces with **Done**, or after 2 minutes without a touch. The server ends it after 3.
+- A PIN works only on a family tablet. After 5 wrong tries it rests for 5 minutes, then longer each time.
+- Kids cannot change their password or settings there.
+- **Lost it?** Remove the tablet under **Family**, and it is logged out at once.
+
 ## Two ways to run it
 
 Both run the same code, and a backup from one can be restored into the other.
@@ -248,6 +261,7 @@ flowchart TB
 | `src/bets.ts` | Bets that need no other side, and the lost bucket |
 | `src/starter.ts` | The optional automatic trader |
 | `src/family-badges.ts` | Badges parents make and give |
+| `src/tablets.ts` | The tablet a family shares, and PINs |
 | `src/reset.ts`, `src/mail.ts` | Choosing a new password, and sending email |
 | `src/platform.ts` | The super admin's side, when one copy holds many families |
 | `src/families.ts` | The list of families, when one copy holds many |

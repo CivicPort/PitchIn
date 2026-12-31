@@ -5,6 +5,7 @@ import { FamilyCode, FamilyLink, ShareLink } from './family.tsx'
 import { amt, api, dollars, useAction, useData, usd } from './lib.ts'
 import { Err, Field, Seg } from './parts.tsx'
 import { KidPassword } from './reset.tsx'
+import { KidPin, Tablets } from './tablets.tsx'
 
 /** House, People tab: who is here, and the three ways to add someone. */
 export function HousePeople({ me, data, reload }: { me: any; data: any; reload: () => Promise<void> }) {
@@ -12,6 +13,7 @@ export function HousePeople({ me, data, reload }: { me: any; data: any; reload: 
   const action = useAction()
   const [resetting, setResetting] = useState<number>()
   const [adjusting, setAdjusting] = useState<number>()
+  const [pinning, setPinning] = useState<number>()
   return (
     <>
       <section>
@@ -36,6 +38,7 @@ export function HousePeople({ me, data, reload }: { me: any; data: any; reload: 
                         aria-expanded={adjusting === p.id}
                         onClick={() => {
                           setResetting(undefined)
+                          setPinning(undefined)
                           setAdjusting(adjusting === p.id ? undefined : p.id)
                         }}
                       >
@@ -49,10 +52,25 @@ export function HousePeople({ me, data, reload }: { me: any; data: any; reload: 
                         aria-expanded={resetting === p.id}
                         onClick={() => {
                           setAdjusting(undefined)
+                          setPinning(undefined)
                           setResetting(resetting === p.id ? undefined : p.id)
                         }}
                       >
                         New password
+                      </button>
+                    )}
+                    {p.role !== 'admin' && (
+                      <button
+                        className="link"
+                        aria-label={`Tablet PIN for ${p.name}`}
+                        aria-expanded={pinning === p.id}
+                        onClick={() => {
+                          setAdjusting(undefined)
+                          setResetting(undefined)
+                          setPinning(pinning === p.id ? undefined : p.id)
+                        }}
+                      >
+                        Tablet PIN
                       </button>
                     )}
                     {p.id !== me.id && p.avatar?.startsWith('photo-') && (
@@ -98,6 +116,7 @@ export function HousePeople({ me, data, reload }: { me: any; data: any; reload: 
               {adjusting === p.id && (
                 <Minutes person={p} close={() => setAdjusting(undefined)} done={reload} />
               )}
+              {pinning === p.id && <KidPin person={p} close={() => setPinning(undefined)} done={reload} />}
               {resetting === p.id && <KidPassword person={p} close={() => setResetting(undefined)} />}
             </Fragment>
           ))}
@@ -111,6 +130,7 @@ export function HousePeople({ me, data, reload }: { me: any; data: any; reload: 
           <Invite off={off} />
         </div>
         <FamilyLink />
+        <Tablets />
       </section>
     </>
   )

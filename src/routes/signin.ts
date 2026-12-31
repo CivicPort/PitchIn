@@ -1,15 +1,17 @@
 // Signing in, joining and signing out.
-import { type FastifyRequest, type FastifyInstance } from 'fastify'
+import { type FastifyReply, type FastifyRequest, type FastifyInstance } from 'fastify'
 import { config } from '../config.ts'
 import { inFamily, Oops, pool, type Family } from '../db.ts'
 import { parentWith, saveEmail } from '../emails.ts'
 import * as families from '../families.ts'
 import { signupsOpen } from '../platform.ts'
 import * as reset from '../reset.ts'
+import { keepShort, tabletOf } from '../tablets.ts'
 import * as users from '../users.ts'
 import { str, body, input } from './shared.ts'
 
 export const COOKIE = 'session'
+export const TABLET = 'tablet' // which family a shared tablet belongs to. It signs nobody in
 export const cookieOptions = {
   path: '/',
   httpOnly: true,
@@ -21,13 +23,25 @@ export const cookieOptions = {
 /** With many families the cookie is "<family>.<token>". The token is only ever looked up in that family's own tables. */
 export const cookieFor = (family: Family, token: string) =>
   config.manyFamilies ? `${family.id}.${token}` : token
-export async function sessionFrom(request: FastifyRequest) {
-  const cookie = request.cookies[COOKIE]
+export async function sessionFrom(request: FastifyRequest, name = COOKIE) {
+  const cookie = request.cookies[name]
   if (!cookie) return
   if (!config.manyFamilies) return { family: families.HOME, token: cookie }
   const [, id, token] = /^(\d{1,9})\.([\w-]+)$/.exec(cookie) ?? []
   const family = id && (await families.familyById(Number(id)))
   return family ? { family, token } : undefined
+}
+/** The family tablet this request comes from. Nothing once a parent has removed it. */
+export async function tabletFrom(request: FastifyRequest) {
+  const cookie = await sessionFrom(request, TABLET)
+  const tablet = cookie && (await inFamily(cookie.family, () => tabletOf(cookie.token)))
+  return tablet ? { family: cookie!.family, ...tablet } : undefined
+}
+/** Signs someone in on this device. On a family tablet that lasts only a short while, however they got in. */
+async function open(request: FastifyRequest, reply: FastifyReply, family: Family, token: string) {
+  const tablet = await tabletFrom(request)
+  if (tablet && tablet.family.id === family.id) await inFamily(family, () => keepShort(token, tablet.id))
+  reply.setCookie(COOKIE, cookieFor(family, token), cookieOptions)
 }
 
 export function signInRoutes(app: FastifyInstance) {
@@ -69,7 +83,7 @@ export function signInRoutes(app: FastifyInstance) {
       const token = await inFamily(family, async () =>
         users.startSession(pool, await users.login(parent?.user ?? typed.name, typed.password)),
       )
-      reply.setCookie(COOKIE, cookieFor(family, token), cookieOptions)
+      await open(request, reply, family, token)
       return { ok: true, family: family.name } // the device remembers it
     },
   )
@@ -95,7 +109,7 @@ export function signInRoutes(app: FastifyInstance) {
           }),
         ),
       )
-      reply.setCookie(COOKIE, cookieFor(family, token), cookieOptions)
+      await open(request, reply, family, token)
       return { ok: true }
     },
   )
@@ -116,7 +130,7 @@ export function signInRoutes(app: FastifyInstance) {
       const family = config.manyFamilies ? await families.familyByName(typed.family) : families.HOME
       if (!family) throw new Oops(reset.TOO_OLD)
       const token = await inFamily(family, () => reset.useLink(typed.code, typed.password))
-      reply.setCookie(COOKIE, cookieFor(family, token), cookieOptions)
+      await open(request, reply, family, token)
       return { ok: true }
     },
   )
