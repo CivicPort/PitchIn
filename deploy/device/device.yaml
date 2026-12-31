@@ -1,0 +1,6 @@
+# What a device adds to the compose.yaml it shares with the simple version: a way for Settings to show and ask for updates.
+# The app can only read what the updater says, and leave notes in asks/. It cannot change the device itself.
+services:
+  app:
+    environment: { DEVICE_DIR: /device }
+    volumes: ["${PITCHIN_HOME}/state:/device/state:ro", "${PITCHIN_HOME}/asks:/device/asks"]

@@ -195,6 +195,8 @@ The simple version runs one copy of the app, so updates cause a short pause. `ma
 devices on your network open it, and `WIFI=no` closes it again. Its passwords are in `simple.env`, so keep that file.
 Both use port 8090. To run both on one computer, start the simple one the first time with `WEB_PORT=8092 make simple-up`.
 
+To make a Raspberry Pi that sets itself up on a family's Wi-Fi and updates itself, see [docs/DEVICE.md](docs/DEVICE.md).
+
 To let other families in over the internet, see [docs/HOSTING.md](docs/HOSTING.md): one server such as a DigitalOcean Droplet to start, and AWS later.
 
 ## Everyday commands
@@ -209,6 +211,8 @@ To let other families in over the internet, see [docs/HOSTING.md](docs/HOSTING.m
 | `make destroy` | Delete the cluster and its data (backs up first) |
 | `make test` | Type check, and ledger and trading tests on a throwaway database |
 | `make deploy` | Send the code to your server on the internet and update it |
+| `make release`, `make device PI=...` | Build a version for devices, and set up a Raspberry Pi with it |
+| `make test-device` | Test device updates and the Wi-Fi page, on this computer |
 | `make test-server` | Test the setup for a server on the internet, on this computer |
 | `make e2e`, `make load`, `make test-backup` | Test a temporary copy in the cluster, never your data |
 

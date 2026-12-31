@@ -1,0 +1,8 @@
+[Unit]
+Description=Pitch In nightly backup and update
+[Timer]
+OnCalendar=*-*-* 03:00
+RandomizedDelaySec=1h
+Persistent=true
+[Install]
+WantedBy=timers.target

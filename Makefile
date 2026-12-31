@@ -34,3 +34,18 @@ test-server:
 .PHONY: deploy
 deploy:
 	@sh deploy/server/send.sh
+
+# Versions for devices such as a Raspberry Pi. See docs/DEVICE.md.
+.PHONY: release-key release release-beta release-main device test-device
+release-key:
+	@sh scripts/release.sh key
+release:
+	@N="$(N)" sh scripts/release.sh build
+release-beta release-main:
+	@N="$(N)" sh scripts/release.sh $(@:release-%=%)
+# Set up a new Raspberry Pi over the network: make device PI=name@raspberrypi.local
+device:
+	@PI="$(PI)" sh deploy/device/send.sh
+test-device:
+	@sh scripts/test-wifi.sh
+	@sh scripts/test-device.sh

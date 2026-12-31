@@ -28,6 +28,7 @@ export const config = {
   },
   manyFamilies: process.env.FAMILIES === 'many', // see src/families.ts. Anything else is the home version, for one family
   mail: process.env.FAMILIES === 'many' ? mailFrom(process.env) : null,
+  deviceDir: process.env.DEVICE_DIR || null, // see src/device.ts
   port: num('PORT', 3000),
   poolSize: num('POOL_SIZE', 15),
   proxies: num('PROXIES', 0), // how many stand in front of the app, so it can tell visitors apart. Too many lets them pretend

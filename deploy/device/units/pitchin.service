@@ -1,0 +1,11 @@
+[Unit]
+Description=Pitch In
+Requires=docker.service
+After=docker.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/pitchin/run start
+TimeoutStartSec=30min
+[Install]
+WantedBy=multi-user.target

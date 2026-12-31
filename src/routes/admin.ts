@@ -1,4 +1,5 @@
 // The House page: people, invites, cash, starter traders and the ledger check.
+import { device, leave } from '../device.ts'
 import { type FastifyInstance } from 'fastify'
 import { config } from '../config.ts'
 import { all, one, Oops, pool } from '../db.ts'
@@ -45,6 +46,26 @@ export function adminRoutes(app: FastifyInstance) {
     ),
     audit: (await one(pool, 'select problems, created_at from audits order by id desc limit 1')) ?? null,
   }))
+  app.get('/api/admin/device', { preHandler: admin }, async () => device())
+  app.put(
+    '/api/admin/device',
+    {
+      preHandler: admin,
+      schema: body({ automatic: { type: 'boolean' }, beta: { type: 'boolean' }, now: { const: true } }, [
+        'automatic',
+        'beta',
+        'now',
+      ]),
+    },
+    async request => {
+      if (!config.deviceDir) throw new Oops('This is not a device.', 404)
+      const { automatic, beta, now } = input<{ automatic?: boolean; beta?: boolean; now?: true }>(request)
+      if (automatic !== undefined) await leave('off', !automatic)
+      if (beta !== undefined) await leave('beta', beta)
+      if (now) await leave('now', true)
+      return { ok: true }
+    },
+  )
   const timed = { type: 'object', properties: { tz: str(60), before: int() } }
   app.get('/api/admin/kids', { preHandler: admin, schema: { querystring: timed } }, request =>
     kids.allKids(pool, (request.query as { tz?: string }).tz ?? 'UTC'),
