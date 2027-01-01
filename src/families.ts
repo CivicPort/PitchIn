@@ -79,26 +79,50 @@ export function tidyEmail(typed: string) {
   return email
 }
 
-/** Names close to a taken one that nobody has. A deleted family keeps its name, because it can come back. */
-async function freeNames(db: Db, taken: string) {
-  const base = taken.slice(0, 26).replace(/-+$/, '')
-  const ideas = [...new Set(Array.from({ length: 12 }, () => `${base}-${randomInt(100, 1000)}`))]
+const LETTERS: Record<string, string> = {
+  ß: 'ss',
+  ø: 'o',
+  æ: 'ae',
+  œ: 'oe',
+  ł: 'l',
+  đ: 'd',
+  ð: 'd',
+  þ: 'th',
+  ı: 'i',
+}
+/** A free ID made from a last name: smith, then smith-family, smith-home and smith-482. Call it in the same lock that
+ * adds the family. A deleted family keeps its ID, because it can come back. */
+async function freeId(db: Db, lastName: string) {
+  const base = lastName
+    .toLowerCase()
+    .replace(/[ßøæœłđðþı]/g, letter => LETTERS[letter])
+    .normalize('NFKD')
+    .replace(/[\p{M}'’‘`]/gu, '') // García is garcia, and O'Brien is obrien
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, 22)
+    .replace(/^-+|-+$/g, '')
+  const numbered = Array.from({ length: 30 }, () => `${base || 'family'}-${randomInt(100, 1000)}`)
+  const ideas = base ? [base, `${base}-family`, `${base}-home`, ...numbered] : numbered
   const used = await all(db, 'select name from platform.families where name=any($1)', [ideas])
-  return ideas.filter(idea => !used.some(f => f.name === idea)).slice(0, 3)
+  const free = ideas.find(idea => idea.length > 2 && !used.some(f => f.name === idea))
+  if (!free) throw new Oops('That did not work. Please try again.', 409)
+  return free
 }
 
 const TRIAL_DAYS = 60
-/** Makes the family's tables, then lists it. It cannot be signed in to before everything is ready. */
-export async function addFamily(typed: string, typedEmail = '') {
-  const name = tidyName(typed)
-  if (!/^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/.test(name))
-    throw new Oops('Use a family name of 3 to 30 letters, numbers or dashes.')
+/**
+ * Makes the family's tables, then lists it. It cannot be signed in to before everything is ready. What is typed is the
+ * family's ID, or with `pick` a last name to make a free one from.
+ */
+export async function addFamily(typed: string, typedEmail = '', pick = false) {
+  let name = tidyName(typed)
+  if (!pick && !/^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/.test(name))
+    throw new Oops('Use a family ID of 3 to 30 letters, numbers or dashes.')
   const email = tidyEmail(typedEmail)
   await alone(async db => {
-    if (await one(db, 'select 1 from platform.families where name=$1', [name]))
-      throw new Oops('That family name is taken. Try a different one.', 409, {
-        free: await freeNames(db, name),
-      })
+    if (pick) name = await freeId(db, typed)
+    else if (await one(db, 'select 1 from platform.families where name=$1', [name]))
+      throw new Oops('That family ID is taken. Try a different one.', 409)
     const { id } = await one(
       db,
       `select nextval(pg_get_serial_sequence('platform.families', 'id'))::int as id`,

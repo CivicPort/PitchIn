@@ -62,7 +62,7 @@ export function FamilyLink() {
   return (
     <div className="card panel apart">
       <h2>Your family's link</h2>
-      <p>Open it on each person's phone or computer, and nobody has to type the family name.</p>
+      <p>Open it on each person's phone or computer, and nobody has to type the family ID.</p>
       <ShareLink family={data.family} />
       <p className="mute">It lets nobody in by itself. They still need their own password.</p>
     </div>

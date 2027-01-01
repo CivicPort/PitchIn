@@ -50,7 +50,7 @@ export function Forgot({ mail, family, back }: { mail: boolean; family: string; 
               />
             </Field>
             {who.trim() && !who.includes('@') && (
-              <Field label="Family name" hint="If you leave it empty and no email comes, try again with it.">
+              <Field label="Family ID" hint="If you leave it empty and no email comes, try again with it.">
                 <input
                   name="family"
                   maxLength={40}

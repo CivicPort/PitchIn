@@ -256,6 +256,29 @@ test('the tablet shows pictures before anyone is in, and other devices do not', 
   assert.equal((await ask(tablet, 'DELETE', `/admin/people/${ids.Ana}/photo`)).status, 401)
 })
 
+test('a family can have many tablets, and removing one leaves the others alone', async () => {
+  const more: Record<string, string>[] = []
+  for (const name of ['Playroom', 'Upstairs', 'Upstairs']) {
+    const made = await ask(await login('Dad'), 'POST', '/admin/tablets', { name })
+    assert.equal(made.status, 200)
+    more.push({ tablet: made.cookies.tablet })
+  }
+  const list = async () => (await ask(mom, 'GET', '/admin/tablets')).data
+  assert.deepEqual(
+    (await list()).map((t: any) => t.name),
+    ['Kitchen', 'Playroom', 'Upstairs', 'Upstairs'],
+  )
+  // One PIN, and open on all of them at the same time.
+  ids.Eve = await addPerson('Eve', PASS, 'member')
+  await setWay('Eve', 'pin', '2958')
+  const open = await Promise.all([tablet, ...more].map(on => enter('Eve', { pin: '2958' }, on)))
+  for (const { cookies } of open) assert.equal(await status(cookies), 200)
+  const playroom = (await list()).find((t: any) => t.name === 'Playroom')
+  assert.equal((await ask(mom, 'DELETE', `/admin/tablets/${playroom.id}`)).status, 200)
+  assert.deepEqual(await Promise.all(open.map(o => status(o.cookies))), [200, 401, 200, 200])
+  for (const t of await list()) if (t.name !== 'Kitchen') await ask(mom, 'DELETE', `/admin/tablets/${t.id}`)
+})
+
 test('a new PIN, becoming a parent and removing the tablet all close what is open', async () => {
   const ana = (await enter('Ana', { pin: '4821' })).cookies
   const phone = await login('Ana')

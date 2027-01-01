@@ -169,10 +169,11 @@ export function signUpRoute(app: FastifyInstance) {
       if (!config.manyFamilies || !(await platform.signupsOpen())) throw new Oops('Not found.', 404)
       const typed = input<{ family: string; email: string; name: string; password: string }>(request)
       await users.newLogin(typed.name, typed.password) // say what is wrong before making anything
+      if (!typed.family.trim()) throw new Oops('Enter your last name.')
       if (!typed.email.trim()) throw new Oops('Enter your email address.')
       const email = families.tidyEmail(typed.email)!
       if (await parentWith(email)) throw new Oops(TAKEN, 409)
-      const { name, code } = await platform.add('A parent', typed.family, email)
+      const { name, code } = await platform.add('A parent', typed.family, email, true)
       try {
         const family = (await families.familyByName(name))!
         const token = await inFamily(family, async () =>
@@ -188,7 +189,7 @@ export function signUpRoute(app: FastifyInstance) {
         await platform.undoAdd(name)
         throw e
       }
-      return { ok: true }
+      return { ok: true, family: name } // made from their last name, so the page shows it
     },
   )
 }

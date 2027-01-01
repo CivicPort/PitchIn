@@ -2342,12 +2342,6 @@ main > .late {
   color: #fff;
   background: var(--ink);
 }
-.ideas {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
 
 /* The color someone picked for their minutes. Every one is light enough for dark text. */
 .hero.teal {

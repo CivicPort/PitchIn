@@ -116,7 +116,7 @@ export async function loginNowhere(password: string, message = NO_MATCH): Promis
   throw new Oops(message, 401)
 }
 const NO_MATCH = config.manyFamilies
-  ? 'That name and password do not match. Check your family name too.'
+  ? 'That name and password do not match. Check your family ID too.'
   : 'That name and password do not match.'
 export const NO_EMAIL_MATCH = 'That email and password do not match.'
 /** By name, or by number for a parent who typed their email address. */

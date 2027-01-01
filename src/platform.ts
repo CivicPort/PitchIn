@@ -203,8 +203,8 @@ export const setMarketKey = (who: string, key: string) =>
     await write(db, who, '', key ? 'Set the real market key' : 'Removed the real market key')
   })
 
-export async function add(who: string, typed: string, email?: string) {
-  const made = await addFamily(typed, email)
+export async function add(who: string, typed: string, email?: string, pick = false) {
+  const made = await addFamily(typed, email, pick)
   await write(platform, who, made.name, 'Added the family')
   return made
 }

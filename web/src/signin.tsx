@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { api, forgetLinkedFamily, linkedFamily, savedFamily, useAction } from './lib.ts'
 import { Err, Field, Seg } from './parts.tsx'
 import { Forgot } from './reset.tsx'
@@ -22,8 +22,7 @@ export function SignIn({ done }: { done: () => void }) {
   const [saved, setSaved] = useState(() => linkedFamily() || savedFamily())
   const [who, setWho] = useState<'' | 'kid' | 'parent'>('') // asked when joining, as only parents give an email
   const [ask, setAsk] = useState(false) // for the family name, which is mostly worked out from the person's name
-  const [free, setFree] = useState<string[]>([]) // names nobody has, when the one they typed is taken
-  const familyField = useRef<HTMLInputElement>(null)
+  const [made, setMade] = useState('') // the ID a new family got
   const action = useAction()
   const look = () =>
     api('/name')
@@ -43,24 +42,38 @@ export function SignIn({ done }: { done: () => void }) {
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const form = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>
-    setFree([])
     void action.run(async () => {
-      let made: { family?: string }
+      let answer: { family?: string }
       try {
-        made = await api(starting ? '/families' : creating ? '/register' : '/login', form)
-      } catch (error: any) {
-        if (starting) setFree(error.data?.free ?? [])
+        answer = await api(starting ? '/families' : creating ? '/register' : '/login', form)
+      } catch (error) {
         if (!form.name.includes('@')) setAsk(true) // an email address is in one family only
         await look() // someone else may have set it up first
         throw error
       }
-      if (many) rememberFamily(made.family ?? form.family)
+      if (many) rememberFamily(answer.family ?? form.family)
       forgetLinkedFamily()
-      done()
+      if (starting && answer.family) setMade(answer.family)
+      else done()
     })
   }
   if (setup === undefined) return null
   if (forgot) return <Forgot mail={mail} family={saved} back={() => setForgot(false)} />
+  if (made)
+    return (
+      <main className="signin">
+        <span className="logo">Pitch In</span>
+        <h1>Your family is ready</h1>
+        <div className="card panel">
+          <p>This is your family ID. People type it when they join.</p>
+          <p className="code">{made}</p>
+          <p className="mute">You can always find it under Family, in your family's link.</p>
+          <button className="b" onClick={done}>
+            Let's go
+          </button>
+        </div>
+      </main>
+    )
   return (
     <main className="signin">
       <span className="logo">Pitch In</span>
@@ -92,45 +105,25 @@ export function SignIn({ done }: { done: () => void }) {
           <>
             {many && (creating || ask) && (
               <Field
-                label="Family name"
+                label={starting ? 'Your last name' : 'Family ID'}
                 hint={
                   starting
-                    ? 'Like smith-home. People type it when they join.'
+                    ? 'We make your family ID from it.'
                     : join
-                      ? 'Like smith-home. A parent can tell you.'
-                      : 'Like smith-home. You can leave it empty, unless another family has someone with your name.'
+                      ? 'Like smith or smith-home. A parent can tell you.'
+                      : 'Like smith or smith-home. You can leave it empty, unless another family has someone with your name.'
                 }
               >
                 <input
-                  ref={familyField}
                   name="family"
                   required={creating}
                   maxLength={40}
                   defaultValue={starting ? '' : saved}
-                  autoComplete="organization"
-                  autoCapitalize="none"
+                  autoComplete={starting ? 'family-name' : 'organization'}
+                  autoCapitalize={starting ? 'words' : 'none'}
                   spellCheck={false}
                 />
               </Field>
-            )}
-            {starting && free.length > 0 && (
-              <div className="ideas" role="group" aria-label="Family names that are free">
-                <small>These are free:</small>
-                {free.map(name => (
-                  <button
-                    type="button"
-                    key={name}
-                    className="pick"
-                    onClick={() => {
-                      familyField.current!.value = name
-                      setFree([])
-                      action.setError('')
-                    }}
-                  >
-                    {name}
-                  </button>
-                ))}
-              </div>
             )}
             {join && !setup && (
               <Field label={parent ? 'Family code, invite code or setup code' : 'Family code or invite code'}>
