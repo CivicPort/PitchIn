@@ -437,7 +437,7 @@ function Code({ name, code }: { name: string; code: string }) {
         admin. The code is shown only now.
       </p>
       <p>
-        Family name: <b>{name}</b>
+        Family ID: <b>{name}</b>
         <br />
         Setup code: <b className="setupcode">{code}</b>
       </p>
@@ -543,7 +543,7 @@ function AddFamily({ reload, close }: { reload: () => Promise<void>; close: () =
         }}
       >
         <div className="pair">
-          <Field label="Family name" hint="Like smith-home. People type it when they join">
+          <Field label="Family ID" hint="Like smith-home. People type it when they join">
             <input name="name" required autoFocus maxLength={40} autoCapitalize="none" spellCheck={false} />
           </Field>
           <Field

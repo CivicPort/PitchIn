@@ -362,6 +362,31 @@ test('deleting needs the name typed, can be undone, and erases for good after 30
     assert.ok(log.includes(line), line)
   assert.ok(log.some((l: string) => l.startsWith('Pitch In: Erased for good')))
 })
+test('a new family gets a free ID made from its last name', async () => {
+  const add = async (last: string) => (await addFamily(last, '', true)).name
+  assert.equal(await add('Garcia'), 'garcia')
+  assert.equal(await add(' García '), 'garcia-family') // the same letters without the accent
+  // Two at the same moment never get the same one.
+  const both = await Promise.all([add('GARCIA'), add('garcia')])
+  assert.ok(both.includes('garcia-home'), both.join())
+  assert.match(
+    both.find(name => name !== 'garcia-home')!,
+    /^garcia-\d{3}$/,
+  )
+  for (const [last, id] of [
+    ["O'Brien", 'obrien'],
+    ['van der Berg', 'van-der-berg'],
+    ['Sørensen', 'sorensen'],
+    ['Li', 'li-family'], // an ID has at least 3 letters
+  ])
+    assert.equal(await add(last), id)
+  assert.match(await add('王'), /^family-\d{3}$/)
+  const long = await add('Wolfeschlegelsteinhausenbergerdorff')
+  assert.ok(long.length <= 30 && (await familyByName(long)), long)
+  await platform.query(`update families set deleted_at=now() where name='obrien'`)
+  assert.equal(await add('OBrien'), 'obrien-family') // a deleted one can come back
+  await platform.query(`update families set deleted_at=null where name='obrien'`)
+})
 test('parents can start a family only while sign-ups are open', async () => {
   const start = (more = {}) =>
     ask('', 'POST', '/api/families', {
@@ -381,7 +406,8 @@ test('parents can start a family only while sign-ups are open', async () => {
     { email: ' ' },
     { password: 'short' },
     { name: '!' },
-    { family: 'x' },
+    { family: '' },
+    { family: ' ' },
   ])
     assert.equal((await start(bad)).status, 400, JSON.stringify(bad))
   assert.equal(await row('new-home'), undefined) // nothing is left behind by a failed try
@@ -389,11 +415,13 @@ test('parents can start a family only while sign-ups are open', async () => {
   assert.equal(dad.status, 200)
   assert.match((await ask(dad.cookie, 'GET', '/api/me')).text, /"role":"admin"/)
   assert.equal((await start({ name: 'Thief' })).status, 409)
-  const taken = await start({ name: 'Second Dad', email: 'second@example.com' })
-  assert.equal(taken.status, 409)
-  const { free } = JSON.parse(taken.text)
-  assert.equal(free.length, 3)
-  for (const name of free) assert.match(name, /^new-home-\d{3}$/)
+  // Another family with the same last name gets an ID of its own, and is told which.
+  const same = await start({ name: 'Second Dad', email: 'second@example.com' })
+  assert.deepEqual([same.status, JSON.parse(same.text).family], [200, 'new-home-family'])
+  assert.equal(
+    JSON.parse((await ask(same.cookie, 'GET', '/api/admin/family-code')).text).family,
+    'new-home-family',
+  )
   const f = await row('new-home')
   assert.deepEqual([f.started, f.status, f.email], [true, 'trial', 'parent@example.com'])
   assert.equal(Math.round((Date.parse(f.trial_ends_at) - Date.now()) / 86_400_000), 60)

@@ -10,10 +10,11 @@ export function Tablets() {
   const here = data.some(t => t.here)
   return (
     <div className="card panel apart">
-      <h2>Family tablet</h2>
+      <h2>Family tablets</h2>
       <p>
         A tablet in the kitchen, for everyone. It shows each person's face. They tap their own and use Pitch
-        In as themselves, and it goes back to the faces after 2 minutes without a touch.
+        In as themselves, and it goes back to the faces after 2 minutes without a touch. You can have as many
+        as you like, and each person's PIN works on all of them.
       </p>
       {data.length > 0 && (
         <div>
@@ -44,7 +45,11 @@ export function Tablets() {
           ))}
         </div>
       )}
-      {!here && (
+      {here ? (
+        <p className="mute">
+          To add another one, log in as a parent on that tablet and open this page there.
+        </p>
+      ) : (
         <details>
           <summary>Use this device as a family tablet</summary>
           <form
@@ -64,7 +69,14 @@ export function Tablets() {
               their name.
             </p>
             <Field label="Name of the tablet">
-              <input name="name" required maxLength={30} defaultValue="Kitchen tablet" autoComplete="off" />
+              <input
+                name="name"
+                required
+                maxLength={30}
+                defaultValue={data.length ? '' : 'Kitchen tablet'}
+                placeholder="Playroom tablet"
+                autoComplete="off"
+              />
             </Field>
             <button className="b" disabled={action.busy}>
               Start using it

@@ -126,7 +126,7 @@ A parent can also **change someone's minutes** from the kid's page or **Family**
 
 ## Many families in one copy
 
-This is off by default, and the home version does not need it. Turned on with `FAMILIES=many make up`, one copy holds many families. Each has its own tables. Parents sign up and log in with an email address, and kids only ever have a name. People type their family's name once, when they join, or never if they open the family's link, like `/?family=smith-home`. Parents can copy it from **Family**. The super admin manages them at `/platform`, which shows each family's name, email, sign-up date and license, and the parents' names and email addresses. It never shows kids, how many people a family has, or what is inside. A new family gets a 60-day trial. Parents see a notice in its last 7 days, and after it the family is paused with its data kept. The notice shows the contact address set under **Settings** at `/platform`. A family name that is taken gets three free ones suggested. To make a super admin, or to reset their password, run the last command below and use the code on that page within an hour. Commands for the server:
+This is off by default, and the home version does not need it. Turned on with `FAMILIES=many make up`, one copy holds many families. Each has its own tables. Parents sign up and log in with an email address, and kids only ever have a name. People type their family's ID once, when they join, or never if they open the family's link, like `/?family=smith-home`. Parents can copy it from **Family**. The super admin manages them at `/platform`, which shows each family's name, email, sign-up date and license, and the parents' names and email addresses. It never shows kids, how many people a family has, or what is inside. A new family gets a 60-day trial. Parents see a notice in its last 7 days, and after it the family is paused with its data kept. The notice shows the contact address set under **Settings** at `/platform`. A new family's ID is made from the parent's last name, like `smith`, or `smith-family` if that is taken. To make a super admin, or to reset their password, run the last command below and use the code on that page within an hour. Commands for the server:
 
 ```sh
 node src/families.ts add smith-home   # prints a setup code for the family's first admin
@@ -177,6 +177,7 @@ A shared tablet can show everyone's faces, and each person taps their own. On th
 - It goes back to the faces with **Done**, or after 2 minutes without a touch. The server ends it after 3.
 - A PIN works only on a family tablet. After 5 wrong tries it rests for 5 minutes, then longer each time.
 - Kids cannot change their password or settings there.
+- **More than one?** Do the same on each. A PIN works on all of the family's tablets.
 - **Lost it?** Remove the tablet under **Family**, and it is logged out at once.
 
 ## Two ways to run it
