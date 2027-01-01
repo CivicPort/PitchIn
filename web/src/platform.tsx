@@ -433,7 +433,7 @@ function Code({ name, code }: { name: string; code: string }) {
   return (
     <div className="made" role="status">
       <p>
-        Send these to the parent. They open Pitch In, tap <b>New here? Sign up</b> and become the family’s
+        Send these to the parent. They open Pitch In, tap <b>Join your family</b> and become the family’s
         admin. The code is shown only now.
       </p>
       <p>

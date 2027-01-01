@@ -39,6 +39,12 @@ export function SignIn({ done }: { done: () => void }) {
   const creating = join || setup || starting
   const parent = starting || (many && join && who === 'parent')
   const choosing = many && join && !who
+  const go = (where: 'login' | 'join' | 'start') => {
+    setJoin(where === 'join')
+    setStarting(where === 'start')
+    setWho('')
+    action.setError('')
+  }
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const form = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>
@@ -189,41 +195,40 @@ export function SignIn({ done }: { done: () => void }) {
             <button className="b" disabled={action.busy}>
               {creating ? 'Create account' : 'Log in'}
             </button>
+            {!creating && (
+              <button type="button" className="link forgot" onClick={() => setForgot(true)}>
+                Forgot your password?
+              </button>
+            )}
           </>
         )}
       </form>
-      <div className="ways">
-        {!creating && (
-          <button className="link" onClick={() => setForgot(true)}>
-            Forgot your password?
+      {!creating ? (
+        <section className="newhere">
+          <h2>New here?</h2>
+          <button className="b alt" onClick={() => go('join')}>
+            Join your family
           </button>
-        )}
-        {!setup && (
-          <button
-            className="link"
-            onClick={() => {
-              setJoin(!join && !starting)
-              setStarting(false)
-              setWho('')
-              action.setError('')
-            }}
-          >
-            {join || starting ? 'I already have an account' : 'New here? Sign up'}
-          </button>
-        )}
-        {signups && !starting && (
-          <button
-            className="link"
-            onClick={() => {
-              setJoin(false)
-              setStarting(true)
-              action.setError('')
-            }}
-          >
-            Parent? Start a new family
-          </button>
-        )}
-      </div>
+          {signups && (
+            <button className="b alt" onClick={() => go('start')}>
+              Start a new family
+            </button>
+          )}
+        </section>
+      ) : (
+        !setup && (
+          <div className="ways">
+            <button className="link" onClick={() => go('login')}>
+              I already have an account
+            </button>
+            {signups && !starting && (
+              <button className="link" onClick={() => go('start')}>
+                Start a new family
+              </button>
+            )}
+          </div>
+        )
+      )}
       <p className="mute">Pitch In never holds or moves real money.</p>
     </main>
   )
