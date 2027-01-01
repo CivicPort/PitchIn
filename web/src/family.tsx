@@ -28,7 +28,7 @@ export function FamilyCode() {
         <>
           <p className="code">{data.code}</p>
           <p className="mute">
-            They open {data.family ? 'this link' : 'this page'}, choose “New here? Sign up” and enter the code
+            They open {data.family ? 'this link' : 'this page'}, choose “Join your family” and enter the code
             with a name and password.
           </p>
           <ShareLink family={data.family} code={data.code} />
@@ -75,7 +75,7 @@ export function ShareLink({ family, code }: { family?: string; code?: string }) 
   const action = useAction()
   if (!family) return null // there is only one family here
   const link = `${location.origin}/?family=${family}`
-  const text = code ? `Join our family on Pitch In: ${link}\nChoose "New here? Sign up". Code: ${code}` : link
+  const text = code ? `Join our family on Pitch In: ${link}\nChoose "Join your family". Code: ${code}` : link
   return (
     <div className="share">
       <b>{link}</b>

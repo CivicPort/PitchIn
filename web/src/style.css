@@ -853,6 +853,23 @@ code {
 .signin .card {
   margin: 16px 0;
 }
+.forgot {
+  justify-self: center;
+  align-self: center;
+  min-height: 44px;
+  margin-bottom: -12px;
+}
+.newhere {
+  display: grid;
+  gap: 10px;
+  margin: 28px 0 20px;
+}
+.newhere h2 {
+  margin: 0;
+}
+.newhere .b {
+  min-height: 48px;
+}
 .bit {
   position: fixed;
   top: -20px;
